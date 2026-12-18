@@ -58,17 +58,22 @@ function reviewRatings(d){
   const put=(pattern,name,rating,reason)=>{let item=out.find(x=>pattern.test(x.name||''));if(item)Object.assign(item,{rating,reason});else out.push({name,rating,reason});};
   if((d.meals||[]).length||m.intake!=null||m.protein!=null){
     const target=num(d.proteinGoal),remaining=target!=null&&m.protein!=null?Math.max(0,target-m.protein):null;
-    put(/^protein/i,'Protein',complete?(target!=null&&m.protein!=null?(m.protein>=target?'Good':'Review'):'Logged'):'In progress',unit(m.protein,'g')+' protein '+(complete?'recorded.':'so far.')+(target!=null?' Saved daily goal: '+unit(target,'g')+'.':'')+(remaining!=null&&remaining>0&&!complete?' '+unit(remaining,'g')+' to that goal.':'')+(m.protein==null?' Some food values are still unknown.':''));
-    put(/energy balance|energy availability/i,'Energy balance',complete?'Estimate':'In progress',unit(m.intake,'kcal')+' eaten'+(complete?'':' so far')+'. '+(m.burn!=null?'Full-day burn estimate: '+unit(m.burn,'kcal')+'. ':'')+(complete&&m.deficit!=null?'Estimated '+(m.deficit>=0?'deficit':'surplus')+': '+unit(Math.abs(m.deficit),'kcal')+'. Burn is an estimate, not a measured result.':'The difference from a full-day burn estimate is provisional until your food log is complete.'));
+    put(/^protein/i,'Protein',target!=null&&m.protein!=null?(m.protein>=target?'Good':complete?'Review':'Good progress'):'Logged',unit(m.protein,'g')+' protein '+(complete?'recorded.':'so far.')+(target!=null?' Saved daily goal: '+unit(target,'g')+'.':'')+(remaining!=null&&remaining>0&&!complete?' '+unit(remaining,'g')+' to that goal.':'')+(m.protein==null?' Some food values are still unknown.':''));
+    put(/energy balance|energy availability/i,'Energy balance',complete?'Estimate':'Fueling check',unit(m.intake,'kcal')+' eaten'+(complete?'':' so far')+'. '+(m.burn!=null?'Full-day burn estimate: '+unit(m.burn,'kcal')+'. ':'')+(complete&&m.deficit!=null?'Estimated '+(m.deficit>=0?'deficit':'surplus')+': '+unit(Math.abs(m.deficit),'kcal')+'. Burn is an estimate, not a measured result.':'The difference from a full-day burn estimate is provisional until your food log is complete.'));
   }
-  if(edited){
-    put(/carbohydrate/i,'Carbohydrates',complete?'Logged':'In progress',unit(m.carbs,'g')+' carbohydrates '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
-    put(/dietary fat/i,'Dietary fat',complete?'Logged':'In progress',unit(m.fat,'g')+' fat '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
-    return out.filter(x=>!(/executive|daily science summary|overall summary|tilapia|butter/i.test(x.name||'')));
+  if((d.meals||[]).length||edited){
+    put(/carbohydrate/i,'Carbohydrates','Logged',unit(m.carbs,'g')+' carbohydrates '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
+    put(/dietary fat/i,'Dietary fat','Logged',unit(m.fat,'g')+' fat '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
+    if(edited) return out.filter(x=>!(/executive|daily science summary|overall summary|tilapia|butter/i.test(x.name||'')));
   }
+  const drinks=(d.meals||[]).filter(x=>/energy drink|red bull|redbull|ryse/i.test(x.name||''));
+  if(drinks.length)put(/hydration|caffeine/i,'Hydration and caffeine','Review',drinks.length+' energy drink entries logged. Check caffeine labels and prioritize water; avoid stacking stimulants.');
+  if(m.sets>0)put(/resistance training/i,'Resistance training','Logged',fmt(m.sets)+' sets recorded. Assess effort, muscle coverage and recovery alongside load.');
+  if(m.cardio>0)put(/^cardio/i,'Cardio','Logged',unit(m.cardio,'min')+' recorded. Fuel and hydrate according to duration and intensity.');
+  if(num(d.sleep)!=null||num(d.water)!=null)put(/^recovery/i,'Recovery','Review','Sleep: '+unit(d.sleep,'hours')+'; water: '+unit(d.water,'oz')+'. Consider sleep quality, activity and thirst; missing values remain unknown.');
   return out;
 }
-const ratings=d=>rows(reviewRatings(d),x=>{let s=String(x.rating||'').toLowerCase(),c=['good','green'].includes(s)?'good':['alright','yellow','review'].includes(s)?'alright':['bad','red','needs improvement'].includes(s)?'bad':'unknown';return '<div class="rating '+c+'"><div class="row"><b>'+esc(x.name)+'</b><b>'+esc(x.rating)+'</b></div><p class="compact">'+esc(x.reason||'')+'</p></div>'});
+const ratings=d=>rows(reviewRatings(d),x=>{let s=String(x.rating||'').toLowerCase(),c=['good','green','good progress'].includes(s)?'good':['alright','yellow','review','fueling check'].includes(s)?'alright':['bad','red','needs improvement'].includes(s)?'bad':'unknown';return '<div class="rating '+c+'"><div class="row"><b>'+esc(x.name)+'</b><b>'+esc(x.rating)+'</b></div><p class="compact">'+esc(x.reason||'')+'</p></div>'});
 function selectedDayLabel(){return selected===journalToday()?'Today · '+shortDay(selected):(selected>journalToday()?'Future date · ':'Viewing ')+shortDay(selected)+', '+selected.slice(0,4)}
 const datecontrol=()=>'<p class="day-label '+(selected===journalToday()?'':'past')+'">'+esc(selectedDayLabel())+'</p><div class="datecontrol"><label for="date">Journal date</label><input type="date" id="date" value="'+esc(selected)+'" max="'+journalToday()+'"></div>';
 const inlineReview=(d,pattern)=>reviewRatings(d).filter(x=>pattern.test(x.name||'')).map(x=>'<div class="muted" style="border-top:1px solid #222222;margin-top:10px;padding-top:8px;font-size:13px"><b>'+esc(x.name)+' · '+esc(x.rating)+'</b><p class="compact">'+esc(x.reason||'')+'</p></div>').join('');
