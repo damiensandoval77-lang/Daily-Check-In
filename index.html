@@ -9,14 +9,16 @@
 .progress-heading{flex-wrap:wrap}.progress-heading h2{margin:10px 0}.progress-heading button{font-size:13px;padding:8px 12px}.progress-heading+ p{margin:4px 0}#weekly-sync{font-size:12px;min-height:18px}
 
 .sync-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:11px;min-width:0;color:#a0a0a0}.sync-strip span{min-width:0;overflow-wrap:anywhere}.sync-strip button{flex:0 0 auto;padding:8px 10px;font-size:12px;min-height:36px}.day-label{font-size:12px;margin:0 0 6px;color:#a0a0a0}.day-label.past{color:#f7d98a}.day-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.day-actions button{flex:1;min-width:0;font-size:13px;padding:10px}.day-state{font-size:11px;white-space:nowrap}.finish-dialog{background:#0b0b0b;color:#f5f5f5;border:1px solid #333;border-radius:17px;width:min(430px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:18px}.finish-dialog::backdrop{background:#000b}.finish-dialog h2{margin-top:0}.finish-dialog .row{flex-wrap:wrap}.finish-dialog button{min-height:42px}.compactdash .dashvalue,.line b{overflow-wrap:anywhere}.line .row>span{flex-shrink:0}.day-actions .primary{flex:1.2}
-</style></head><body><header><div><small>PERSONAL FITNESS JOURNAL</small><h1>Daily <span class="blue">Check-In</span></h1></div><button id="logout" hidden>Disconnect</button></header><main id="app"></main><nav id="nav" hidden></nav><script src="./meal-tools.js"></script><script src="./training-tools.js"></script><script>
+.finish-dialog label{display:block}.finish-dialog input,.finish-dialog select,#editor input,#editor select{font:16px/24px Arial,sans-serif;height:48px;min-height:48px;padding:10px;min-width:0;max-width:100%}.finish-dialog .grid,#editor .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.finish-dialog .grid>*,#editor .grid>*{min-width:0}#add-workout{font-size:12px;min-height:38px;padding:8px 10px}
+</style></head><body><header><div><small>PERSONAL FITNESS JOURNAL</small><h1>Daily <span class="blue">Check-In</span></h1></div><button id="logout" hidden>Disconnect</button></header><main id="app"></main><nav id="nav" hidden></nav><script src="./meal-tools.js"></script><script src="./training-tools.js"></script><script src="./energy-tools.js"></script><script src="./energy-ui.js"></script><script>
 "use strict";
 const URLBASE="https://jclbqbanojfexayqxupy.supabase.co",KEY="sb_publishable_YFPysmV-sG76pqT9ME2xJw_vQZT27TV",TABLE="/rest/v1/daily_checkin_entries";
 let session=null,records=[],tab="Today",selected=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"America/New_York"}).format(new Date()),msg="";
 const app=document.querySelector("#app"),nav=document.querySelector("#nav"),logout=document.querySelector("#logout");
 const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=x=>x==null||x===""?null:Number.isFinite(Number(x))?Number(x):null,fmt=x=>num(x)==null?"—":Number(x).toLocaleString(undefined,{maximumFractionDigits:1}),unit=(x,u)=>num(x)==null?"—":fmt(x)+" "+u,day=()=>records.find(r=>r.entry_date===selected)?.data||{},sum=(a,k)=>a.length&&a.every(x=>num(x[k])!=null)?a.reduce((s,x)=>s+Number(x[k]),0):null;
-function metrics(d){let meals=Array.isArray(d.meals)?d.meals:[],strength=Array.isArray(d.strength)?d.strength:[],cardio=Array.isArray(d.cardio)?d.cardio:[];let intake=meals.length?sum(meals,"calories"):num(d.calories),protein=meals.length?sum(meals,"protein"):num(d.protein),burn=num(d.tdee),sets=sum(strength,"sets"),volume=strength.length&&strength.every(x=>[x.sets,x.reps,x.weight].every(v=>num(v)!=null))?strength.reduce((s,x)=>s+x.sets*x.reps*x.weight*(x.multiplier||1),0):null;return{intake,protein,burn,sets,volume,deficit:burn!=null&&intake!=null?burn-intake:null,cardio:sum(cardio,"minutes"),carbs:meals.length?sum(meals,"carbs"):num(d.carbs),fat:meals.length?sum(meals,"fat"):num(d.fat)}}
+function energyFor(d,date){return DailyEnergy.resolve(d,records,date||records.find(r=>r.data===d)?.entry_date||selected)}
+function metrics(d,date){let meals=Array.isArray(d.meals)?d.meals:[],strength=Array.isArray(d.strength)?d.strength:[],cardio=Array.isArray(d.cardio)?d.cardio:[];let intake=meals.length?sum(meals,"calories"):num(d.calories),protein=meals.length?sum(meals,"protein"):num(d.protein),burn=energyFor(d,date).total,sets=sum(strength,"sets"),volume=strength.length&&strength.every(x=>[x.sets,x.reps,x.weight].every(v=>num(v)!=null))?strength.reduce((s,x)=>s+x.sets*x.reps*x.weight*(x.multiplier||1),0):null;return{intake,protein,burn,sets,volume,deficit:burn!=null&&intake!=null?burn-intake:null,cardio:sum(cardio,"minutes"),carbs:meals.length?sum(meals,"carbs"):num(d.carbs),fat:meals.length?sum(meals,"fat"):num(d.fat)}}
 async function req(action,body={}){if(!session?.code)throw Error("Unlock your journal first.");const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{let res=await fetch(URLBASE+"/functions/v1/daily-checkin-personal",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json","x-journal-code":session.code},body:JSON.stringify({action,...body}),cache:"no-store",signal:controller.signal});let j=await res.json();if(!res.ok){let err=Error(j?.message||"Request failed");err.status=res.status;throw err;}return j}finally{clearTimeout(timer)}}
 async function load(){const generation=++dataGeneration,code=session?.code,next=await req("list");if(generation!==dataGeneration||session?.code!==code)return;if(!Array.isArray(next))throw Error("Invalid journal response");records=next;lastSyncAt=new Date();syncError="";render()}
 async function save(data,message="Saved securely.",context={}){
@@ -28,7 +30,8 @@ async function save(data,message="Saved securely.",context={}){
   if(JSON.stringify(expected)!==JSON.stringify(before?.data||{}))throw Error("This entry changed. Reopen it to use the latest version.");
   const view=captureView();saveBusy=true;dataGeneration++;updateSyncLabel();
   try{
-    const result=await req("save",{date,data,expected_updated_at:before?.updated_at??null});
+    const prepared=DailyEnergy.prepare(data,records,date);
+    const result=await req("save",{date,data:prepared,expected_updated_at:before?.updated_at??null});
     if(session?.code!==code)return;
     if(!result?.saved)throw Error("The journal did not confirm the save. Refresh before trying again.");
     const entry=result.entry;
@@ -54,24 +57,25 @@ async function commitMeal(data,message,context={}){
 const metric=(label,value)=>'<div class="card"><small>'+esc(label)+'</small><div class="big">'+esc(value)+'</div></div>';
 const rows=(arr,f)=>arr.length?arr.map(x=>'<div class="line">'+f(x)+'</div>').join(""):'<p class="muted compact">Nothing logged.</p>';
 function reviewRatings(d){
-  const m=metrics(d),complete=d.status==='Saved',edited=Boolean(d.nutritionEditedAt)&&(!d.nutritionReviewSnapshot||d.nutritionReviewSnapshot===JSON.stringify(d.ratings||[])),out=(d.ratings||[]).map(x=>({...x}));
+  const m=metrics(d),e=energyFor(d),complete=d.status==='Saved',edited=Boolean(d.nutritionEditedAt)&&(!d.nutritionReviewSnapshot||d.nutritionReviewSnapshot===JSON.stringify(d.ratings||[])),out=(d.ratings||[]).map(x=>({...x}));
   const put=(pattern,name,rating,reason)=>{let item=out.find(x=>pattern.test(x.name||''));if(item)Object.assign(item,{rating,reason});else out.push({name,rating,reason});};
   if((d.meals||[]).length||m.intake!=null||m.protein!=null){
     const target=num(d.proteinGoal),remaining=target!=null&&m.protein!=null?Math.max(0,target-m.protein):null;
     put(/^protein/i,'Protein',target!=null&&m.protein!=null?(m.protein>=target?'Good':complete?'Review':'Good progress'):'Logged',unit(m.protein,'g')+' protein '+(complete?'recorded.':'so far.')+(target!=null?' Saved daily goal: '+unit(target,'g')+'.':'')+(remaining!=null&&remaining>0&&!complete?' '+unit(remaining,'g')+' to that goal.':'')+(m.protein==null?' Some food values are still unknown.':''));
-    put(/energy balance|energy availability/i,'Energy balance',complete?'Estimate':'Fueling check',unit(m.intake,'kcal')+' eaten'+(complete?'':' so far')+'. '+(m.burn!=null?'Full-day burn estimate: '+unit(m.burn,'kcal')+'. ':'')+(complete&&m.deficit!=null?'Estimated '+(m.deficit>=0?'deficit':'surplus')+': '+unit(Math.abs(m.deficit),'kcal')+'. Burn is an estimate, not a measured result.':'The difference from a full-day burn estimate is provisional until your food log is complete.'));
+
   }
+  if(m.burn!=null||m.intake!=null)put(/energy balance|energy availability/i,'Energy balance',e.pending.length?'Activity pending':'Estimate',(m.intake!=null?unit(m.intake,'kcal')+' eaten'+(complete?'':' so far')+'. ':'Food not yet logged. ')+(m.burn!=null?'Full-day burn estimate: '+unit(m.burn,'kcal')+'. ':'')+(e.pending.length?'Some workout calories are still pending. ':'')+(complete&&m.deficit!=null&&!e.pending.length?'Estimated '+(m.deficit>=0?'deficit':'surplus')+': '+unit(Math.abs(m.deficit),'kcal')+'. Burn is an estimate, not a measured result.':'Balance remains provisional until food and activity are complete.'));
   if((d.meals||[]).length||edited){
     put(/carbohydrate/i,'Carbohydrates','Logged',unit(m.carbs,'g')+' carbohydrates '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
     put(/dietary fat/i,'Dietary fat','Logged',unit(m.fat,'g')+' fat '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
-    if(edited) return out.filter(x=>!(/executive|daily science summary|overall summary|tilapia|butter/i.test(x.name||'')));
+    // Continue through activity and recovery after a food edit.
   }
   const drinks=(d.meals||[]).filter(x=>/energy drink|red bull|redbull|ryse/i.test(x.name||''));
   if(drinks.length)put(/hydration|caffeine/i,'Hydration and caffeine','Review',drinks.length+' energy drink entries logged. Check caffeine labels and prioritize water; avoid stacking stimulants.');
   if(m.sets>0)put(/resistance training/i,'Resistance training','Logged',fmt(m.sets)+' sets recorded. Assess effort, muscle coverage and recovery alongside load.');
   if(m.cardio>0)put(/^cardio/i,'Cardio','Logged',unit(m.cardio,'min')+' recorded. Fuel and hydrate according to duration and intensity.');
   if(num(d.sleep)!=null||num(d.water)!=null)put(/^recovery/i,'Recovery','Review','Sleep: '+unit(d.sleep,'hours')+'; water: '+unit(d.water,'oz')+'. Consider sleep quality, activity and thirst; missing values remain unknown.');
-  return out;
+  return edited?out.filter(x=>!(/executive|daily science summary|overall summary|tilapia|butter/i.test(x.name||''))):out;
 }
 const ratings=d=>rows(reviewRatings(d),x=>{let s=String(x.rating||'').toLowerCase(),c=['good','green','good progress'].includes(s)?'good':['alright','yellow','review','fueling check'].includes(s)?'alright':['bad','red','needs improvement'].includes(s)?'bad':'unknown';return '<div class="rating '+c+'"><div class="row"><b>'+esc(x.name)+'</b><b>'+esc(x.rating)+'</b></div><p class="compact">'+esc(x.reason||'')+'</p></div>'});
 function selectedDayLabel(){return selected===journalToday()?'Today · '+shortDay(selected):(selected>journalToday()?'Future date · ':'Viewing ')+shortDay(selected)+', '+selected.slice(0,4)}
@@ -80,15 +84,15 @@ const inlineReview=(d,pattern)=>reviewRatings(d).filter(x=>pattern.test(x.name||
 function today(){
   const d=day(),m=metrics(d),complete=d.status==='Saved';
   const stat=(n,v)=>'<div><small>'+esc(n)+'</small><b class="dashvalue">'+v+'</b></div>',section=(n,body)=>'<section class="dashsection"><h3>'+n+'</h3>'+body+'</section>',detail=(key,n,body)=>'<details class="dashdetail" data-view-detail="'+key+'"><summary>'+esc(n)+'</summary>'+body+'</details>';
-  const balance=m.deficit==null?'—':fmt(Math.abs(m.deficit))+' '+(complete?(m.deficit>=0?'deficit':'surplus'):'provisional');
-  return datecontrol()+'<div class="card compactdash"><div class="row"><b>Daily overview</b><span>'+unit(d.weight,'lb')+'</span></div><div class="dashgrid">'+stat(complete?'Eaten':'Eaten so far',unit(m.intake,'kcal'))+stat('Full-day burn (est.)',unit(m.burn,'kcal'))+stat(complete?'Balance (est.)':'Balance so far*',balance)+'</div><small>'+esc(complete?'Day complete':'Day in progress')+' · Estimates, not measured</small>'+inlineReview(d,/energy balance|energy availability/i)
+  const balance=m.deficit==null?'—':fmt(Math.abs(m.deficit))+' '+(complete?(m.deficit>=0?'deficit':'surplus'):'');
+  return datecontrol()+'<div class="card compactdash"><div class="row"><b>Daily overview</b><span>'+unit(d.weight,'lb')+'</span></div><div class="dashgrid">'+stat(complete?'Eaten':'Eaten so far',unit(m.intake,'kcal'))+stat(energyFor(d).pending.length?'Full-day burn (partial est.)':'Full-day burn (est.)',unit(m.burn,'kcal'))+stat(complete?'Balance (est.)':'Gap (provisional)',balance)+'</div><small>'+esc(complete?'Day complete':'Day in progress')+' · Estimates, not measured</small>'+DailyEnergyUI.summary(d,records,selected)+inlineReview(d,/energy balance|energy availability/i)
   +section('Nutrition','<div class="dashgrid">'+stat(complete?'Protein':'Protein so far',unit(m.protein,'g'))+stat('Carbs',unit(m.carbs,'g'))+stat('Fat',unit(m.fat,'g'))+'</div>'+inlineReview(d,/protein/i)+detail('food','Food, drinks & nutrition feedback',DailyMeals.render(d,records,selected)+inlineReview(d,/carbohydrate|dietary fat|tilapia|butter/i)))
   +section('Strength','<div class="dashgrid">'+stat('Sets',fmt(m.sets))+stat('Reps',fmt((d.strength||[]).reduce((a,x)=>a+(Number(x.sets)||0)*(Number(x.reps)||0),0)))+stat('Volume',unit(m.volume,'lb'))+'</div>'+inlineReview(d,/resistance training|exercise selection/i)+detail('strength','Exercise details',DailyTraining.render(d,records,selected)))
-  +section('Cardio','<b>'+unit(m.cardio,'min')+'</b>'+rows(d.cardio||[],x=>'<div class="row"><b>'+esc(x.name)+'</b>'+unit(x.minutes,'min')+'</div><small>'+esc(x.details||'')+'</small>')+inlineReview(d,/cardio/i))
+  +section('Cardio','<div class="row"><b>'+unit(m.cardio,'min')+'</b><button id="add-workout" type="button">Log workout</button></div>'+rows(d.cardio||[],x=>'<div class="row"><b>'+esc(x.name)+'</b>'+unit(x.minutes,'min')+'</div><small>'+esc(x.details||'')+'</small>')+inlineReview(d,/cardio/i))
   +section('Recovery','<div class="dashgrid two">'+stat('Sleep',unit(d.sleep,'hours'))+stat('Water',unit(d.water,'oz'))+'</div>'+inlineReview(d,/hydration|recovery|action plan/i)+detail('notes','Daily notes','<p>'+esc(d.notes||'No notes.')+'</p>'))
   +'<div class="day-actions"><button id="edit" type="button">Edit entry</button><button id="'+(complete?'reopen-day':'finish-day')+'" type="button" class="primary" '+(!hasLoggedData(d)?'disabled':'')+'>'+(complete?'Reopen day':selected===journalToday()?'Finish today':'Finish this day')+'</button></div></div>';
 }
-function hasLoggedData(d){return [d.weight,d.calories,d.protein,d.sleep,d.water].some(v=>num(v)!=null)||['meals','strength','cardio'].some(k=>Array.isArray(d[k])&&d[k].length)||Boolean(d.notes)}
+function hasLoggedData(d){return [d.weight,d.calories,d.protein,d.sleep,d.water].some(v=>num(v)!=null)||['meals','strength','cardio'].some(k=>Array.isArray(d[k])&&d[k].length)||Boolean(d.strengthSession)||Boolean(d.notes)}
 function journal(){return '<h2>Journal</h2><p class="muted compact">Your saved days, newest first.</p>'+rows(records,r=>{let m=metrics(r.data);return '<button class="full openDay" data-date="'+esc(r.entry_date)+'"><div class="row"><b>'+esc(r.entry_date)+'</b><span>'+unit(r.data.weight,'lb')+'</span></div><small>'+unit(m.intake,'kcal')+' eaten · '+unit(m.sets,'sets')+' · '+(r.data.status==='Saved'?'Complete':'In progress')+'</small></button>'})+'<button id="newDay" class="primary full">Log today</button><p><button id="export" class="full">Export private JSON backup</button></p>'}
 function chart(label,values,footer=""){return weightBars(values,label,footer)}
 function weightBars(values,label="Weight (lb)",footer=""){
@@ -185,7 +189,7 @@ function syncText(){
 }
 function syncStrip(){return '<div class="sync-strip"><span id="journal-sync" role="status" aria-live="polite">'+esc(syncText())+'</span><button id="refresh-journal" type="button" aria-label="Refresh journal">Refresh</button></div>'}
 function updateSyncLabel(){for(const selector of ['#journal-sync','#weekly-sync']){const el=document.querySelector(selector);if(el)el.textContent=syncText();}for(const selector of ['#refresh-journal','#refresh-progress']){const button=document.querySelector(selector);if(button){button.disabled=refreshBusy||saveBusy;button.textContent=refreshBusy?'Refreshing…':'Refresh';}}}
-function isEditing(){return Boolean(document.querySelector('#editor')||document.querySelector('#meal-panel[open]')||document.querySelector('#finish-panel[open]')||document.activeElement?.matches?.('input,textarea,select'))}
+function isEditing(){return Boolean(document.querySelector('#editor')||document.querySelector('#meal-panel[open]')||document.querySelector('#finish-panel[open]')||document.querySelector('#workout-panel[open]')||document.activeElement?.matches?.('input,textarea,select'))}
 function detailKey(el,index){return el.dataset.viewDetail?'view:'+el.dataset.viewDetail:el.dataset.weeklyResearch?'weekly:'+el.dataset.weeklyResearch:el.dataset.trainingHistory?'training:'+el.dataset.trainingHistory:el.dataset.mealDisclosure!=null?'meal:'+el.dataset.mealDisclosure:'detail:'+index}
 function captureView(){return{tab,date:selected,scroll:window.scrollY,open:[...document.querySelectorAll('details')].map((el,i)=>el.open?detailKey(el,i):null).filter(Boolean)}}
 function restoreView(view){if(!view||view.tab!==tab||view.date!==selected)return;[...document.querySelectorAll('details')].forEach((el,i)=>{el.open=view.open.includes(detailKey(el,i));});window.scrollTo(0,view.scroll)}
@@ -229,7 +233,7 @@ function progress(){
   return '<div class="row progress-heading"><h2>Progress</h2></div><p class="compact muted">This week: '+shortDay(w.start)+' – '+shortDay(w.end)+' · Mon–Sun</p><p class="compact muted">Charts show recorded days. Weekly trackers use this week; missing days stay unlogged.</p>'+weightBars(a.map(r=>({date:r.entry_date,v:num(r.data.weight)})),'Weight (lb)',weeklyGoal('weight',w))+chart('Calories consumed',a.map(r=>({date:r.entry_date,v:metrics(r.data).intake})),weeklyGoal('calories',w))+chart('Protein (g)',a.map(r=>({date:r.entry_date,v:metrics(r.data).protein})),weeklyGoal('protein',w))+chart('Strength volume (lb)',a.map(r=>({date:r.entry_date,v:metrics(r.data).volume})),weeklyGoal('strength',w));
 }
 
-function science(){let d=day();return datecontrol()+'<h2>Science review</h2><p class="muted">Research-informed feedback recorded from your ChatGPT check-in. Colors describe goal alignment, not moral judgments about food.</p>'+ratings(d)+rows(d.sources||[],s=>'<span>'+esc(s.title||s)+'</span>'+(/^https:\/\//.test(s.url||"")?' · <a rel="noopener noreferrer" target="_blank" href="'+esc(s.url)+'">Study</a>':""))}
+function science(){let d=day();return datecontrol()+'<h2>Science review</h2><p class="muted">Research-informed feedback updates with your food and activity log. Full-day burn remains an estimate. Colors describe goal alignment, not moral judgments about food.</p>'+ratings(d)+rows(d.sources||[],s=>'<span>'+esc(s.title||s)+'</span>'+(/^https:\/\//.test(s.url||"")?' · <a rel="noopener noreferrer" target="_blank" href="'+esc(s.url)+'">Study</a>':""))}
 function render(){
   logout.hidden=!session;nav.hidden=!session;renderedDay=journalToday();
   if(!session){
@@ -246,17 +250,20 @@ function render(){
   const finish=document.querySelector('#finish-day');if(finish)finish.onclick=finishDay;
   const reopen=document.querySelector('#reopen-day');if(reopen)reopen.onclick=reopenDay;
   const newDay=document.querySelector('#newDay');if(newDay)newDay.onclick=()=>{selected=journalToday();tab='Today';msg='';render();edit();};
+  DailyEnergyUI.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:save});
   DailyMeals.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:commitMeal});
   const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 }
 function edit(){
-  const d=JSON.parse(JSON.stringify(day())),date=selected,fields=[['weight','Weight (lb)'],['tdee','Estimated total daily burn (kcal)'],['sleep','Sleep (hours)'],['water','Water (oz)']];
-  app.innerHTML='<h2>Edit '+esc(selected)+'</h2><form id="editor">'+fields.map(([key,label])=>'<label>'+label+'<input type="number" min="0" step="any" name="'+key+'" value="'+esc(d[key]??'')+'"></label>').join('')+'<label>Day status<select name="status"><option value="In progress">In progress</option><option value="Saved" '+(d.status==='Saved'?'selected':'')+'>Complete</option></select></label><label>Notes<textarea name="notes">'+esc(d.notes||'')+'</textarea></label><details><summary>Detailed records (optional JSON editor)</summary>'+['meals','strength','cardio','ratings','sources'].map(key=>'<label>'+key+'<textarea rows="5" name="'+key+'">'+esc(JSON.stringify(d[key]||[],null,2))+'</textarea></label>').join('')+'</details><p class="notice" id="error" role="alert"></p><button class="primary full">Save entry</button></form><p><button id="cancel" type="button">Cancel</button></p>';
+  const d=JSON.parse(JSON.stringify(day())),date=selected,fields=[['weight','Weight (lb)'],['sleep','Sleep (hours)'],['water','Water (oz)']];
+  app.innerHTML='<h2>Edit '+esc(selected)+'</h2><form id="editor">'+fields.map(([key,label])=>'<label>'+label+'<input type="number" min="0" step="any" name="'+key+'" value="'+esc(d[key]??'')+'"></label>').join('')+DailyEnergyUI.settings(d,records,date)+'<label>Day status<select name="status"><option value="In progress">In progress</option><option value="Saved" '+(d.status==='Saved'?'selected':'')+'>Complete</option></select></label><label>Notes<textarea name="notes">'+esc(d.notes||'')+'</textarea></label><details><summary>Detailed records (optional JSON editor)</summary>'+['meals','strength','cardio','ratings','sources'].map(key=>'<label>'+key+'<textarea rows="5" name="'+key+'">'+esc(JSON.stringify(d[key]||[],null,2))+'</textarea></label>').join('')+'</details><p class="notice" id="error" role="alert"></p><button class="primary full">Save entry</button></form><p><button id="cancel" type="button">Cancel</button></p>';
+  DailyEnergyUI.bindSettings(document.querySelector('#editor'));
   document.querySelector('#cancel').onclick=()=>{if(!saveBusy){render();refreshProgress();}};
   document.querySelector('#editor').onsubmit=async event=>{
     event.preventDefault();if(saveBusy)return;const form=event.target,fieldsIn=new FormData(form),out={...d};
     try{
       for(const[key]of fields){const raw=fieldsIn.get(key);if(raw!==''&&(num(raw)==null||Number(raw)<0))throw Error('Enter valid nonnegative measurements.');out[key]=num(raw);}
+      DailyEnergyUI.readSettings(form,out,date);
       out.status=fieldsIn.get('status');out.notes=fieldsIn.get('notes');
       for(const key of ['meals','strength','cardio','ratings','sources']){out[key]=JSON.parse(fieldsIn.get(key));if(!Array.isArray(out[key]))throw Error(key+' must be a list');}
       if(JSON.stringify(d.meals||[])!==JSON.stringify(out.meals)){out.status='In progress';out.nutritionEditedAt=new Date().toISOString();out.nutritionReviewSnapshot=JSON.stringify(d.ratings||[]);}
@@ -271,3 +278,4 @@ async function connectDevice(manual=""){const params=new URLSearchParams(locatio
 logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;records=[];lastSyncAt=null;syncError="";msg="Device disconnected.";render()};
 setInterval(refreshProgress,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshProgress()});window.addEventListener("focus",refreshProgress);window.addEventListener("online",refreshProgress);window.addEventListener("offline",updateSyncLabel);connectDevice();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 </script></body></html>
+
