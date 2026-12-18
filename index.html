@@ -1,0 +1,268 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><meta name="referrer" content="no-referrer"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Daily Check-In"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="apple-touch-icon" href="icon.svg"><title>Daily Check-In</title><link rel="stylesheet" href="./meal-tools.css"><style>
+*{box-sizing:border-box}body{margin:0;background:#000000;color:#f5f5f5;font:16px system-ui,-apple-system,sans-serif}main,header{max-width:620px;margin:auto;padding:18px}header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:max(20px,env(safe-area-inset-top))}h1{font-size:25px;letter-spacing:-1px;margin:0}h2{font-size:20px;margin:20px 0 10px}h3{font-size:15px;margin:0 0 10px}p{line-height:1.5}.muted,small{color:#a0a0a0}.blue{color:#39ff14}.card{background:#0b0b0b;border:1px solid #222222;border-radius:17px;padding:16px;margin:10px 0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .card{margin:0}.big{font-size:27px;font-weight:750;letter-spacing:-.8px}.hero{background:linear-gradient(120deg,#102b0a,#111111);border-color:#547d25}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.rating{border-radius:10px;padding:12px;margin:8px 0;color:#102118}.good{background:#b8f0d0}.alright{background:#fbe49c}.bad{background:#ffc5c5}.unknown{background:#d3dce6;color:#222222}input,textarea,select,button{font:inherit}input,textarea,select{background:#080808;color:#f1f6ff;border:1px solid #333333;border-radius:10px;padding:12px;width:100%;margin:5px 0 10px}button{color:#f5f5f5;background:#171717;border:1px solid #333333;border-radius:12px;padding:11px 14px;cursor:pointer}button.primary{background:#39ff14;border-color:#39ff14;font-weight:650}button.full{width:100%}button:disabled{opacity:.55}label{font-size:13px;color:#a0a0a0}nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;background:#080808;border-top:1px solid #222222;padding:8px 0 max(12px,env(safe-area-inset-bottom));z-index:2}nav button{flex:1;max-width:150px;background:transparent;border:0;border-radius:0;color:#acb9cb;padding:8px 3px;font-size:13px}nav button.active{color:#39ff14;font-weight:bold}main{padding-bottom:105px}.line{padding:12px 0;border-bottom:1px solid #222222}.line:last-child{border:0}.bar{height:7px;background:#222222;border-radius:9px;overflow:hidden;margin-top:9px}.bar i{display:block;height:100%;background:#39ff14}.notice{color:#f7d98a;white-space:pre-wrap}a{color:#39ff14}details summary{cursor:pointer;font-weight:650}svg.chart{width:100%;height:140px}.compact{font-size:13px}.datebutton{white-space:nowrap}.hide,[hidden]{display:none!important}.compactdash{padding:12px}.dashsection{border-top:1px solid #222222;margin-top:12px;padding-top:10px}.dashsection h3{margin:0 0 6px}.dashgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}.dashgrid.two{grid-template-columns:repeat(2,minmax(0,1fr))}.dashvalue{display:block;font-size:16px;overflow-wrap:anywhere}.dashdetail{margin-top:8px;font-size:13px}.dashdetail summary{cursor:pointer;color:#39ff14;padding:6px 0}.compactdash .compact{margin:3px 0;line-height:1.4}.compactdash small{font-size:12px}.primary{color:#000000!important;background:#39ff14!important;border-color:#39ff14!important}.datecontrol{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 12px;min-width:0}.datecontrol label{flex:0 0 auto}.datecontrol input[type=date]{display:block;appearance:none;-webkit-appearance:none;box-sizing:border-box;width:160px;max-width:60%;min-width:0;margin:0;padding:8px 10px;min-height:42px;font-size:16px;color-scheme:dark}.datecontrol input::-webkit-date-and-time-value{text-align:center;min-width:0}.datecontrol input::-webkit-datetime-edit{padding:0}
+.weekly-goal{border-top:1px solid #273123;margin-top:12px;padding-top:12px;min-width:0;overflow-wrap:anywhere}
+.weekly-goal h3{color:#39ff14;text-transform:uppercase;letter-spacing:.6px;font-size:11px;margin:0 0 7px}
+.weekly-title{font-size:17px;font-weight:700;line-height:1.35}.weekly-now{font-size:14px;margin-top:5px;line-height:1.4}
+.weekly-status{font-size:13px;margin:7px 0 4px;line-height:1.4}.weekly-goal small{display:block;font-size:12px;line-height:1.45}
+.weekly-meter{height:7px;border-radius:6px;background:#222;margin:9px 0;overflow:hidden}.weekly-meter i{display:block;height:100%;background:#39ff14;border-radius:6px}.weekly-meter.neutral i{background:#84ad77}.weekly-meter.caution i{background:#e8bd63}
+.weekly-research{font-size:12px;margin-top:8px;color:#b8b8b8}.weekly-research summary{color:#39ff14;padding:4px 0}.weekly-research p{line-height:1.5;margin:6px 0}.study-links{line-height:1.6}.study-links a{text-decoration:underline}
+.progress-heading{flex-wrap:wrap}.progress-heading h2{margin:10px 0}.progress-heading button{font-size:13px;padding:8px 12px}.progress-heading+ p{margin:4px 0}#weekly-sync{font-size:12px;min-height:18px}
+
+.sync-strip{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:11px;min-width:0;color:#a0a0a0}.sync-strip span{min-width:0;overflow-wrap:anywhere}.sync-strip button{flex:0 0 auto;padding:8px 10px;font-size:12px;min-height:36px}.day-label{font-size:12px;margin:0 0 6px;color:#a0a0a0}.day-label.past{color:#f7d98a}.day-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.day-actions button{flex:1;min-width:0;font-size:13px;padding:10px}.day-state{font-size:11px;white-space:nowrap}.finish-dialog{background:#0b0b0b;color:#f5f5f5;border:1px solid #333;border-radius:17px;width:min(430px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:18px}.finish-dialog::backdrop{background:#000b}.finish-dialog h2{margin-top:0}.finish-dialog .row{flex-wrap:wrap}.finish-dialog button{min-height:42px}.compactdash .dashvalue,.line b{overflow-wrap:anywhere}.line .row>span{flex-shrink:0}.day-actions .primary{flex:1.2}
+</style></head><body><header><div><small>PERSONAL FITNESS JOURNAL</small><h1>Daily <span class="blue">Check-In</span></h1></div><button id="logout" hidden>Disconnect</button></header><main id="app"></main><nav id="nav" hidden></nav><script src="./meal-tools.js"></script><script src="./training-tools.js"></script><script>
+"use strict";
+const URLBASE="https://jclbqbanojfexayqxupy.supabase.co",KEY="sb_publishable_YFPysmV-sG76pqT9ME2xJw_vQZT27TV",TABLE="/rest/v1/daily_checkin_entries";
+let session=null,records=[],tab="Today",selected=new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"America/New_York"}).format(new Date()),msg="";
+const app=document.querySelector("#app"),nav=document.querySelector("#nav"),logout=document.querySelector("#logout");
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=x=>x==null||x===""?null:Number.isFinite(Number(x))?Number(x):null,fmt=x=>num(x)==null?"—":Number(x).toLocaleString(undefined,{maximumFractionDigits:1}),unit=(x,u)=>num(x)==null?"—":fmt(x)+" "+u,day=()=>records.find(r=>r.entry_date===selected)?.data||{},sum=(a,k)=>a.length&&a.every(x=>num(x[k])!=null)?a.reduce((s,x)=>s+Number(x[k]),0):null;
+function metrics(d){let meals=Array.isArray(d.meals)?d.meals:[],strength=Array.isArray(d.strength)?d.strength:[],cardio=Array.isArray(d.cardio)?d.cardio:[];let intake=meals.length?sum(meals,"calories"):num(d.calories),protein=meals.length?sum(meals,"protein"):num(d.protein),burn=num(d.tdee),sets=sum(strength,"sets"),volume=strength.length&&strength.every(x=>[x.sets,x.reps,x.weight].every(v=>num(v)!=null))?strength.reduce((s,x)=>s+x.sets*x.reps*x.weight*(x.multiplier||1),0):null;return{intake,protein,burn,sets,volume,deficit:burn!=null&&intake!=null?burn-intake:null,cardio:sum(cardio,"minutes"),carbs:meals.length?sum(meals,"carbs"):num(d.carbs),fat:meals.length?sum(meals,"fat"):num(d.fat)}}
+async function req(action,body={}){if(!session?.code)throw Error("Unlock your journal first.");const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{let res=await fetch(URLBASE+"/functions/v1/daily-checkin-personal",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json","x-journal-code":session.code},body:JSON.stringify({action,...body}),cache:"no-store",signal:controller.signal});let j=await res.json();if(!res.ok){let err=Error(j?.message||"Request failed");err.status=res.status;throw err;}return j}finally{clearTimeout(timer)}}
+async function load(){const generation=++dataGeneration,code=session?.code,next=await req("list");if(generation!==dataGeneration||session?.code!==code)return;if(!Array.isArray(next))throw Error("Invalid journal response");records=next;lastSyncAt=new Date();syncError="";render()}
+async function save(data,message="Saved securely.",context={}){
+  if(!session)throw Error("Unlock your journal first.");
+  if(saveBusy)throw Error("A save is already in progress.");
+  const date=context.expectedDate||selected,code=session.code;
+  if(date!==selected)throw Error("The selected date changed. Reopen the entry and try again.");
+  const before=records.find(r=>r.entry_date===date),expected=context.expectedData??before?.data??{};
+  if(JSON.stringify(expected)!==JSON.stringify(before?.data||{}))throw Error("This entry changed. Reopen it to use the latest version.");
+  const view=captureView();saveBusy=true;dataGeneration++;updateSyncLabel();
+  try{
+    const result=await req("save",{date,data,expected_updated_at:before?.updated_at??null});
+    if(session?.code!==code)return;
+    if(!result?.saved)throw Error("The journal did not confirm the save. Refresh before trying again.");
+    const entry=result.entry;
+    if(entry?.entry_date===date&&entry.data&&entry.updated_at){
+      records=[entry,...records.filter(r=>r.entry_date!==date)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date));
+      lastSyncAt=new Date();syncError="";
+    }else{
+      // Older service responses must be reloaded before another guarded write.
+      const next=await req("list");if(session?.code!==code)return;
+      if(!Array.isArray(next))throw Error("Saved, but could not reload. Refresh before editing again.");
+      records=next;lastSyncAt=new Date();syncError="";
+    }
+    msg=message;render();restoreView(view);
+  }catch(error){
+    if(error.status===409){syncError="A newer update is available. Close this edit and refresh before saving.";}
+    throw error;
+  }finally{saveBusy=false;updateSyncLabel();}
+}
+async function commitMeal(data,message,context={}){
+  if(context.expectedMeals&&JSON.stringify(day().meals||[])!==(typeof context.expectedMeals==='string'?context.expectedMeals:JSON.stringify(context.expectedMeals)))throw Error("Your meals changed. Reopen this action to use the latest log.");
+  return save(data,message,context);
+}
+const metric=(label,value)=>'<div class="card"><small>'+esc(label)+'</small><div class="big">'+esc(value)+'</div></div>';
+const rows=(arr,f)=>arr.length?arr.map(x=>'<div class="line">'+f(x)+'</div>').join(""):'<p class="muted compact">Nothing logged.</p>';
+function reviewRatings(d){
+  const m=metrics(d),complete=d.status==='Saved',edited=Boolean(d.nutritionEditedAt)&&(!d.nutritionReviewSnapshot||d.nutritionReviewSnapshot===JSON.stringify(d.ratings||[])),out=(d.ratings||[]).map(x=>({...x}));
+  const put=(pattern,name,rating,reason)=>{let item=out.find(x=>pattern.test(x.name||''));if(item)Object.assign(item,{rating,reason});else out.push({name,rating,reason});};
+  if((d.meals||[]).length||m.intake!=null||m.protein!=null){
+    const target=num(d.proteinGoal),remaining=target!=null&&m.protein!=null?Math.max(0,target-m.protein):null;
+    put(/^protein/i,'Protein',complete?(target!=null&&m.protein!=null?(m.protein>=target?'Good':'Review'):'Logged'):'In progress',unit(m.protein,'g')+' protein '+(complete?'recorded.':'so far.')+(target!=null?' Saved daily goal: '+unit(target,'g')+'.':'')+(remaining!=null&&remaining>0&&!complete?' '+unit(remaining,'g')+' to that goal.':'')+(m.protein==null?' Some food values are still unknown.':''));
+    put(/energy balance|energy availability/i,'Energy balance',complete?'Estimate':'In progress',unit(m.intake,'kcal')+' eaten'+(complete?'':' so far')+'. '+(m.burn!=null?'Full-day burn estimate: '+unit(m.burn,'kcal')+'. ':'')+(complete&&m.deficit!=null?'Estimated '+(m.deficit>=0?'deficit':'surplus')+': '+unit(Math.abs(m.deficit),'kcal')+'. Burn is an estimate, not a measured result.':'The difference from a full-day burn estimate is provisional until your food log is complete.'));
+  }
+  if(edited){
+    put(/carbohydrate/i,'Carbohydrates',complete?'Logged':'In progress',unit(m.carbs,'g')+' carbohydrates '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
+    put(/dietary fat/i,'Dietary fat',complete?'Logged':'In progress',unit(m.fat,'g')+' fat '+(complete?'recorded.':'so far.')+' Updated from your current foods and portions.');
+    return out.filter(x=>!(/executive|daily science summary|overall summary|tilapia|butter/i.test(x.name||'')));
+  }
+  return out;
+}
+const ratings=d=>rows(reviewRatings(d),x=>{let s=String(x.rating||'').toLowerCase(),c=['good','green'].includes(s)?'good':['alright','yellow','review'].includes(s)?'alright':['bad','red','needs improvement'].includes(s)?'bad':'unknown';return '<div class="rating '+c+'"><div class="row"><b>'+esc(x.name)+'</b><b>'+esc(x.rating)+'</b></div><p class="compact">'+esc(x.reason||'')+'</p></div>'});
+function selectedDayLabel(){return selected===journalToday()?'Today · '+shortDay(selected):(selected>journalToday()?'Future date · ':'Viewing ')+shortDay(selected)+', '+selected.slice(0,4)}
+const datecontrol=()=>'<p class="day-label '+(selected===journalToday()?'':'past')+'">'+esc(selectedDayLabel())+'</p><div class="datecontrol"><label for="date">Journal date</label><input type="date" id="date" value="'+esc(selected)+'" max="'+journalToday()+'"></div>';
+const inlineReview=(d,pattern)=>reviewRatings(d).filter(x=>pattern.test(x.name||'')).map(x=>'<div class="muted" style="border-top:1px solid #222222;margin-top:10px;padding-top:8px;font-size:13px"><b>'+esc(x.name)+' · '+esc(x.rating)+'</b><p class="compact">'+esc(x.reason||'')+'</p></div>').join('');
+function today(){
+  const d=day(),m=metrics(d),complete=d.status==='Saved';
+  const stat=(n,v)=>'<div><small>'+esc(n)+'</small><b class="dashvalue">'+v+'</b></div>',section=(n,body)=>'<section class="dashsection"><h3>'+n+'</h3>'+body+'</section>',detail=(key,n,body)=>'<details class="dashdetail" data-view-detail="'+key+'"><summary>'+esc(n)+'</summary>'+body+'</details>';
+  const balance=m.deficit==null?'—':fmt(Math.abs(m.deficit))+' '+(complete?(m.deficit>=0?'deficit':'surplus'):'provisional');
+  return datecontrol()+'<div class="card compactdash"><div class="row"><b>Daily overview</b><span>'+unit(d.weight,'lb')+'</span></div><div class="dashgrid">'+stat(complete?'Eaten':'Eaten so far',unit(m.intake,'kcal'))+stat('Full-day burn (est.)',unit(m.burn,'kcal'))+stat(complete?'Balance (est.)':'Balance so far*',balance)+'</div><small>'+esc(complete?'Day complete':'Day in progress')+' · Estimates, not measured</small>'+inlineReview(d,/energy balance|energy availability/i)
+  +section('Nutrition','<div class="dashgrid">'+stat(complete?'Protein':'Protein so far',unit(m.protein,'g'))+stat('Carbs',unit(m.carbs,'g'))+stat('Fat',unit(m.fat,'g'))+'</div>'+inlineReview(d,/protein/i)+detail('food','Food, drinks & nutrition feedback',DailyMeals.render(d,records,selected)+inlineReview(d,/carbohydrate|dietary fat|tilapia|butter/i)))
+  +section('Strength','<div class="dashgrid">'+stat('Sets',fmt(m.sets))+stat('Reps',fmt((d.strength||[]).reduce((a,x)=>a+(Number(x.sets)||0)*(Number(x.reps)||0),0)))+stat('Volume',unit(m.volume,'lb'))+'</div>'+inlineReview(d,/resistance training|exercise selection/i)+detail('strength','Exercise details',DailyTraining.render(d,records,selected)))
+  +section('Cardio','<b>'+unit(m.cardio,'min')+'</b>'+rows(d.cardio||[],x=>'<div class="row"><b>'+esc(x.name)+'</b>'+unit(x.minutes,'min')+'</div><small>'+esc(x.details||'')+'</small>')+inlineReview(d,/cardio/i))
+  +section('Recovery','<div class="dashgrid two">'+stat('Sleep',unit(d.sleep,'hours'))+stat('Water',unit(d.water,'oz'))+'</div>'+inlineReview(d,/hydration|recovery|action plan/i)+detail('notes','Daily notes','<p>'+esc(d.notes||'No notes.')+'</p>'))
+  +'<div class="day-actions"><button id="edit" type="button">Edit entry</button><button id="'+(complete?'reopen-day':'finish-day')+'" type="button" class="primary" '+(!hasLoggedData(d)?'disabled':'')+'>'+(complete?'Reopen day':selected===journalToday()?'Finish today':'Finish this day')+'</button></div></div>';
+}
+function hasLoggedData(d){return [d.weight,d.calories,d.protein,d.sleep,d.water].some(v=>num(v)!=null)||['meals','strength','cardio'].some(k=>Array.isArray(d[k])&&d[k].length)||Boolean(d.notes)}
+function journal(){return '<h2>Journal</h2><p class="muted compact">Your saved days, newest first.</p>'+rows(records,r=>{let m=metrics(r.data);return '<button class="full openDay" data-date="'+esc(r.entry_date)+'"><div class="row"><b>'+esc(r.entry_date)+'</b><span>'+unit(r.data.weight,'lb')+'</span></div><small>'+unit(m.intake,'kcal')+' eaten · '+unit(m.sets,'sets')+' · '+(r.data.status==='Saved'?'Complete':'In progress')+'</small></button>'})+'<button id="newDay" class="primary full">Log today</button><p><button id="export" class="full">Export private JSON backup</button></p>'}
+function chart(label,values,footer=""){return weightBars(values,label,footer)}
+function weightBars(values,label="Weight (lb)",footer=""){
+  const weight=label==="Weight (lb)";
+  const a=values.map(x=>({date:x.date,v:num(x.v)})).filter(x=>x.v!=null&&(weight||x.v>=0)).slice(-30);
+  if(!a.length)return '<div class="card"><b>'+esc(label)+'</b><p class="muted">'+(weight?'No weight data yet.':'No data yet.')+'</p>'+footer+'</div>';
+  const vals=a.map(x=>x.v),max=Math.max(...vals),lo=weight?Math.floor((Math.min(...vals)-2)/5)*5:0;
+  const order=10**Math.floor(Math.log10(max||1)),tick=(max/order>5?2:max/order>2?1:.5)*order;
+  const hi=weight?Math.ceil((max+2)/5)*5:Math.max(1,Math.ceil(max/tick)*tick);
+  const axisX=weight?36:52,w=Math.max(280,a.length*64+axisX+6),step=(w-axisX-12)/a.length,y=v=>150-(v-lo)/(hi-lo)*115;
+  const value=v=>weight?v.toFixed(1):fmt(v);
+  const full=a.map(p=>p.date+': '+value(p.v)).join('; ');
+  return '<div class="card"><div class="row"><b>'+esc(label)+'</b><b>'+value(a.at(-1).v)+(weight?' lb':'')+'</b></div><div style="overflow-x:auto"><svg role="img" aria-label="'+esc(label+' daily bars. '+full)+'" viewBox="0 0 '+w+' 180" style="width:100%;min-width:'+w+'px;height:auto">'+[lo,(lo+hi)/2,hi].map(v=>'<line x1="'+axisX+'" x2="'+(w-5)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#383838"/><text x="'+(axisX-6)+'" y="'+(y(v)+4)+'" text-anchor="end" fill="#a0a0a0" font-size="10">'+fmt(v)+'</text>').join("")+a.map((p,i)=>{const x=axisX+4+step*(i+.5),bw=Math.min(48,step*.7),top=y(p.v);
+    return '<rect x="'+(x-bw/2)+'" y="'+top+'" width="'+bw+'" height="'+(150-top)+'" rx="4" fill="#39ff14"/><text x="'+x+'" y="'+(top-7)+'" text-anchor="middle" fill="#f5f5f5" font-size="12" font-weight="bold">'+value(p.v)+'</text><text x="'+x+'" y="166" text-anchor="middle" fill="#a0a0a0" font-size="10">'+esc(p.date.slice(5))+'</text>';
+  }).join("")+'</svg></div><small>Last '+a.length+(weight?' recorded weigh-ins · zoomed weight axis':' recorded '+(a.length===1?'day':'days'))+'</small>'+footer+'</div>';
+}
+
+// WEEKLY_MODEL_START
+function journalToday(now=new Date()){
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+  const part=type=>parts.find(p=>p.type===type).value;
+  return part('year')+'-'+part('month')+'-'+part('day');
+}
+function shiftDay(iso,days){const [y,m,d]=iso.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+days)).toISOString().slice(0,10)}
+function validDay(iso){return typeof iso==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(iso)&&shiftDay(iso,0)===iso}
+function weekBounds(today){const weekday=new Date(today+'T12:00:00Z').getUTCDay();const start=shiftDay(today,-((weekday+6)%7));return{start,end:shiftDay(start,6),previousStart:shiftDay(start,-7),previousEnd:shiftDay(start,-1)}}
+function weeklySnapshot(input,now=new Date()){
+  const today=journalToday(now),bounds=weekBounds(today),byDay=new Map();
+  for(const r of Array.isArray(input)?input:[]){if(validDay(r?.entry_date)&&r.entry_date<=today&&r.data&&typeof r.data==='object'&&!byDay.has(r.entry_date))byDay.set(r.entry_date,r)}
+  const all=[...byDay.values()].sort((a,b)=>a.entry_date.localeCompare(b.entry_date));
+  const current=all.filter(r=>r.entry_date>=bounds.start&&r.entry_date<=bounds.end);
+  const previous=all.filter(r=>r.entry_date>=bounds.previousStart&&r.entry_date<=bounds.previousEnd);
+  const average=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+  const nonnegative=v=>num(v)!=null&&Number(v)>=0?Number(v):null;
+  const weights=rows=>rows.map(r=>num(r.data.weight)).filter(v=>v!=null&&v>0);
+  const currentWeights=weights(current),previousWeights=weights(previous);
+  const earlier=all.filter(r=>r.entry_date<bounds.start),anchorWeights=weights(earlier);
+  const anchor=previousWeights.length?average(previousWeights):anchorWeights.at(-1)??currentWeights[0]??null;
+  // Keep the week's reference stable when new current-week measurements arrive.
+  function savedGoal(key){const opening=current[0];const before=[...earlier].reverse().find(r=>num(r.data[key])>0);const first=current.find(r=>num(r.data[key])>0);return num((num(opening?.data[key])>0?opening:before||first)?.data[key])}
+  const calorieGoal=savedGoal('calorieGoal');
+  const savedProtein=savedGoal('proteinGoal'),proteinGoal=savedProtein??(anchor?Math.round(anchor*0.45359237*2/5)*5:null);
+  const savedStrength=savedGoal('strengthDaysGoal'),strengthGoal=savedStrength!=null?Math.max(1,Math.min(7,Math.round(savedStrength))):2;
+  const rows=current.map(r=>({date:r.entry_date,data:r.data,complete:r.data.status==='Saved',m:metrics(r.data)}));
+  function nutrition(key,goal){
+    const logged=rows.filter(r=>nonnegative(r.m[key])!=null),complete=logged.filter(r=>r.complete),partial=logged.filter(r=>!r.complete);
+    const todayRow=logged.find(r=>r.date===today);
+    return{total:logged.length?logged.reduce((s,r)=>s+Number(r.m[key]),0):null,loggedDays:logged.length,completeDays:complete.length,partialDays:partial.length,completeAverage:average(complete.map(r=>Number(r.m[key]))),today:todayRow?{value:Number(todayRow.m[key]),complete:todayRow.complete}:null,hitDays:goal!=null?complete.filter(r=>r.m[key]>=goal).length:null,goal,weeklyGoal:goal!=null?goal*7:null};
+  }
+  const training=rows.map(r=>{const sets=(Array.isArray(r.data.strength)?r.data.strength:[]).filter(s=>num(s.sets)>0&&num(s.reps)>0);return{...r,validSets:sets}}).filter(r=>r.validSets.length);
+  const volumes=training.map(r=>nonnegative(r.m.volume)).filter(v=>v!=null);
+  const comparable=currentWeights.length>=3&&previousWeights.length>=3;
+  const weightAverage=average(currentWeights),previousAverage=average(previousWeights);
+  return{today,...bounds,recordedDays:current.length,all,current,weight:{average:weightAverage,previousAverage,count:currentWeights.length,previousCount:previousWeights.length,anchor,weeklyLossGoal:anchor!=null?anchor*0.005:null,comparable,loss:comparable?previousAverage-weightAverage:null},calories:nutrition('intake',calorieGoal),protein:{...nutrition('protein',proteinGoal),savedGoal:savedProtein!=null,gramsPerKg:anchor&&proteinGoal?proteinGoal/(anchor*0.45359237):null},strength:{days:training.length,goal:strengthGoal,fromPlan:savedStrength!=null,sets:training.reduce((n,r)=>n+r.validSets.reduce((s,x)=>s+Number(x.sets),0),0),volume:volumes.length?volumes.reduce((s,v)=>s+v,0):null,volumeDays:volumes.length}};
+}
+// WEEKLY_MODEL_END
+
+function shortDay(iso){return new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(iso+'T12:00:00Z'))}
+function weeklyMeter(value,total,label,tone=''){
+  const percent=total>0&&num(value)!=null?Math.min(100,Math.max(0,100*value/total)):0;
+  return '<div class="weekly-meter '+tone+'" role="progressbar" aria-label="'+esc(label)+'" aria-valuemin="0" aria-valuemax="'+esc(total||100)+'" aria-valuenow="'+esc(Math.min(total||100,Math.max(0,value||0)))+'" aria-valuetext="'+esc(label)+'"><i style="width:'+percent+'%"></i></div>';
+}
+function weeklyGoal(kind,w){
+  const research=(text,links)=>'<details class="weekly-research" data-weekly-research="'+kind+'"><summary>Why this goal</summary><p>'+text+'</p><div class="study-links">'+links.map(([name,url])=>'<a target="_blank" rel="noopener noreferrer" href="'+url+'">'+name+'</a>').join(' · ')+'</div></details>';
+  const wrap=body=>'<section class="weekly-goal" aria-label="'+({weight:'Weight',calories:'Calories',protein:'Protein',strength:'Strength'}[kind])+' weekly goal"><h3>This week · goal & progress</h3>'+body+'</section>';
+  if(kind==='weight'){
+    const v=w.weight,goal=v.weeklyLossGoal!=null?'About '+fmt(v.weeklyLossGoal)+' lb gradual loss':'About 0.5% gradual loss';
+    const change=v.comparable?(v.loss>=0?fmt(v.loss)+' lb lower':fmt(-v.loss)+' lb higher')+' than last week':'Building your baseline';
+    const progress=v.comparable?weeklyMeter(Math.max(0,v.loss),v.weeklyLossGoal,'Weekly average change: '+change,v.loss>v.weeklyLossGoal*1.5?'caution':''):weeklyMeter(v.count,7,v.count+' of 7 possible weigh-ins this week','neutral');
+    return wrap('<div class="weekly-title">'+goal+'</div><div class="weekly-now">'+(v.average!=null?unit(v.average,'lb')+' weekly average':'No weigh-ins this week')+'</div>'+progress+'<p class="weekly-status">'+change+'</p><small>'+v.count+' weigh-in'+(v.count===1?'':'s')+' this week · '+v.previousCount+' last week'+(v.comparable?' · early trend while this week is open':' · more data needed for a weekly comparison')+'</small>'+research('A conservative starting pace of 0.5% per week supports gradual fat loss. Garthe’s trial favored slower loss (0.7% versus 1.4% prescribed weekly) for lean mass during lifting. The app’s 0.5% target and three-weigh-in minimum in each week are planning and data-quality choices, not proven personal thresholds. Compare averages under similar weighing conditions; scale changes also include water. Review faster-than-planned loss alongside fueling and recovery.',[['Garthe et al., 2011','https://pubmed.ncbi.nlm.nih.gov/21558571/']]));
+  }
+  if(kind==='calories'){
+    const v=w.calories,goal=v.weeklyGoal!=null?unit(v.weeklyGoal,'kcal')+' weekly reference':'Build a complete food baseline';
+    const meter=v.weeklyGoal!=null?weeklyMeter(v.total,v.weeklyGoal,unit(v.total,'kcal')+' logged against a '+unit(v.weeklyGoal,'kcal')+' weekly planning reference','neutral'):weeklyMeter(v.completeDays,7,v.completeDays+' complete food days of 7','neutral');
+    return wrap('<div class="weekly-title">'+goal+'</div><div class="weekly-now">'+unit(v.total,'kcal')+' logged so far</div>'+meter+'<p class="weekly-status">'+(v.goal!=null?unit(v.goal,'kcal')+'/day saved plan · provisional':'Complete food logs help set a useful intake target')+'</p><small>Complete-day average: '+unit(v.completeAverage,'kcal')+' ('+v.completeDays+' day'+(v.completeDays===1?'':'s')+'). '+v.partialDays+' unfinished day'+(v.partialDays===1?'':'s')+' excluded from that average.'+(v.today&&!v.today.complete?' Today: '+unit(v.today.value,'kcal')+' so far.':'')+'</small>'+research('Moderate energy restriction is more compatible with preserving muscle and training performance than chasing a larger deficit. '+(v.goal!=null?'This is your saved calorie plan, not a measured requirement or a number proven by a study. Review it after at least two weeks of complete intake, weight trend and training context; demanding workout days may need more fuel.':'No calorie plan is set yet. Complete intake logs, weight trends and training context can help establish a useful target.')+' The weekly reference is daily plan × 7, not a limit requiring catch-up restriction. Missing days stay unknown, and unfinished days only contribute to the logged total.',[['Murphy & Koehler, 2022','https://pubmed.ncbi.nlm.nih.gov/34623696/'],['Garthe et al., 2011','https://pubmed.ncbi.nlm.nih.gov/21558571/']]));
+  }
+  if(kind==='protein'){
+    const v=w.protein,goal=v.goal!=null?unit(v.goal,'g')+' each day':'Add a weigh-in to estimate a protein goal';
+    return wrap('<div class="weekly-title">'+goal+'</div><div class="weekly-now">'+unit(v.total,'g')+' logged'+(v.weeklyGoal!=null?' / '+unit(v.weeklyGoal,'g')+' weekly reference':'')+'</div>'+weeklyMeter(v.hitDays,7,(v.hitDays??0)+' of 7 daily protein goals met in completed logs')+'<p class="weekly-status">'+(v.hitDays!=null?v.hitDays+' of '+v.completeDays+' completed day'+(v.completeDays===1?'':'s')+' met the daily goal':'Waiting for a daily target')+' · goal: 7 consistent days</p><small>'+(v.today?'Today: '+unit(v.today.value,'g')+(v.goal!=null?' / '+unit(v.goal,'g'):'')+(v.today.complete?' · complete':' · in progress')+'. ':'')+v.partialDays+' unfinished day'+(v.partialDays===1?'':'s')+'; missing days are unlogged.</small>'+research('Daily protein intake supports resistance-training adaptation. '+(v.gramsPerKg!=null?'This target is about '+fmt(v.gramsPerKg)+' g/kg/day. ':'')+'Morton’s meta-analysis found a benefit leveling near 1.6 g/kg/day, with uncertainty up to about 2.2; those trials were not calorie-restricted. ISSN discusses roughly 1.4–2.0 g/kg/day for most exercisers and potentially higher needs while dieting. The weekly sum is a planning reference: extra protein one day does not complete another day’s goal.',[['Morton et al., 2018','https://pubmed.ncbi.nlm.nih.gov/28698222/'],['ISSN protein position stand','https://pmc.ncbi.nlm.nih.gov/articles/PMC5477153/']]));
+  }
+  const v=w.strength,goal=v.goal+(v.fromPlan?' planned training days':' or more strength days');
+  return wrap('<div class="weekly-title">'+goal+' / week</div><div class="weekly-now">'+v.days+' / '+v.goal+' days logged'+(v.fromPlan?'':' · frequency minimum')+'</div>'+weeklyMeter(v.days,v.goal,v.days+' of '+v.goal+' strength days; muscle coverage not verified')+'<p class="weekly-status">'+v.sets+' sets · '+unit(v.volume,'lb')+' recorded volume</p><small>'+(v.days>=v.goal?'Frequency target reached. ':'')+'Major-muscle coverage is not verified. '+(v.volumeDays<v.days?'Some load totals are incomplete. ':'')+'Use your training plan and recovery to guide the next session.</small>'+research('The 2026 ACSM review supports regular progressive resistance training; two or more days is a useful minimum, with all major muscle groups included across training. Total pounds lifted is descriptive, because machines, exercises and range of motion differ. Research does not establish one universal weekly tonnage target. Higher set volumes can support hypertrophy, but sets must be considered per muscle and alongside effort and recovery.',[['ACSM position stand, 2026','https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/']]));
+}
+
+let lastSyncAt=null,syncError='',refreshBusy=false,saveBusy=false,dataGeneration=0,progressDay='',renderedDay=journalToday();
+const timeLabel=value=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}).format(new Date(value));
+function syncText(){
+  if(syncError)return syncError;
+  if(navigator.onLine===false)return 'Offline · '+(lastSyncAt?'showing data synced '+timeLabel(lastSyncAt)+' ET':'connect to load your journal');
+  if(saveBusy)return 'Saving…';
+  const stamp=(tab==='Today'||tab==='Science'?records.find(r=>r.entry_date===selected)?.updated_at:records.map(r=>r.updated_at).filter(Boolean).sort().at(-1));
+  const updated=stamp&&Number.isFinite(Date.parse(stamp))?'Saved '+(journalToday(new Date(stamp))===journalToday()?'':shortDay(journalToday(new Date(stamp)))+' ')+timeLabel(stamp)+' ET · ':'';
+  return updated+(lastSyncAt?'synced '+timeLabel(lastSyncAt)+' ET':'waiting for a refresh');
+}
+function syncStrip(){return '<div class="sync-strip"><span id="journal-sync" role="status" aria-live="polite">'+esc(syncText())+'</span><button id="refresh-journal" type="button" aria-label="Refresh journal">Refresh</button></div>'}
+function updateSyncLabel(){for(const selector of ['#journal-sync','#weekly-sync']){const el=document.querySelector(selector);if(el)el.textContent=syncText();}for(const selector of ['#refresh-journal','#refresh-progress']){const button=document.querySelector(selector);if(button){button.disabled=refreshBusy||saveBusy;button.textContent=refreshBusy?'Refreshing…':'Refresh';}}}
+function isEditing(){return Boolean(document.querySelector('#editor')||document.querySelector('#meal-panel[open]')||document.querySelector('#finish-panel[open]')||document.activeElement?.matches?.('input,textarea,select'))}
+function detailKey(el,index){return el.dataset.viewDetail?'view:'+el.dataset.viewDetail:el.dataset.weeklyResearch?'weekly:'+el.dataset.weeklyResearch:el.dataset.trainingHistory?'training:'+el.dataset.trainingHistory:el.dataset.mealDisclosure!=null?'meal:'+el.dataset.mealDisclosure:'detail:'+index}
+function captureView(){return{tab,date:selected,scroll:window.scrollY,open:[...document.querySelectorAll('details')].map((el,i)=>el.open?detailKey(el,i):null).filter(Boolean)}}
+function restoreView(view){if(!view||view.tab!==tab||view.date!==selected)return;[...document.querySelectorAll('details')].forEach((el,i)=>{el.open=view.open.includes(detailKey(el,i));});window.scrollTo(0,view.scroll)}
+async function refreshProgress(){
+  if(!session||document.hidden||isEditing()||refreshBusy||saveBusy)return;
+  const code=session.code,generation=dataGeneration;refreshBusy=true;updateSyncLabel();
+  try{
+    const next=await req('list');
+    if(session?.code!==code||generation!==dataGeneration||isEditing()||saveBusy||document.hidden)return;
+    if(!Array.isArray(next))throw Error('Invalid journal response');
+    const currentDay=journalToday(),rollover=renderedDay!==currentDay,changed=JSON.stringify(records)!==JSON.stringify(next)||rollover;
+    const view=captureView();
+    if(rollover&&selected===renderedDay)selected=currentDay;
+    records=next;lastSyncAt=new Date();syncError='';
+    if(changed){render();restoreView(view);}
+  }catch(error){if(session?.code===code&&generation===dataGeneration)syncError='Could not refresh · showing the last loaded data'+(lastSyncAt?' from '+timeLabel(lastSyncAt)+' ET':'');}
+  finally{refreshBusy=false;updateSyncLabel();}
+}
+function completedDay(data,complete,stamp=new Date().toISOString()){
+  const next={...data,status:complete?'Saved':'In progress'};
+  if(complete)next.finishedAt=stamp;else delete next.finishedAt;
+  return next;
+}
+function finishDay(){
+  if(saveBusy||!hasLoggedData(day()))return;
+  const date=selected,snapshot=JSON.parse(JSON.stringify(day())),m=metrics(snapshot),dialog=document.createElement('dialog');
+  dialog.id='finish-panel';dialog.className='finish-dialog';dialog.setAttribute('aria-labelledby','finish-title');
+  const missing=[['weight','Weight'],['sleep','Sleep'],['water','Water']].filter(([key])=>num(snapshot[key])==null).map(([,label])=>label.toLowerCase());
+  dialog.innerHTML='<h2 id="finish-title">Finish '+(date===journalToday()?'today':esc(shortDay(date)))+'?</h2><p class="compact muted">Confirm that your food and activity log is complete. You can reopen this day whenever you need to add or correct something.</p><div class="line"><b>'+unit(m.intake,'kcal')+' eaten · '+unit(m.protein,'g')+' protein</b></div><div class="line">'+unit(m.sets,'strength sets')+' · '+unit(m.cardio,'cardio minutes')+'</div>'+(missing.length?'<p class="compact muted">Not reported: '+esc(missing.join(', '))+'. These stay unknown.</p>':'')+(m.intake==null||m.protein==null?'<p class="compact muted">Some nutrition totals are unknown. Only known totals count toward weekly averages.</p>':'')+'<p id="finish-error" class="notice" role="alert"></p><div class="day-actions"><button id="cancel-finish" type="button">Keep logging</button><button id="confirm-finish" type="button" class="primary">Finish day</button></div>';
+  let busy=false;const close=()=>{if(!busy){dialog.close();dialog.remove();}};
+  dialog.querySelector('#cancel-finish').onclick=close;dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
+  dialog.querySelector('#confirm-finish').onclick=async()=>{
+    if(busy)return;busy=true;dialog.querySelectorAll('button').forEach(button=>button.disabled=true);
+    try{await save(completedDay(snapshot,true),'Day complete. Weekly trackers updated.',{expectedDate:date,expectedData:snapshot});busy=false;close();}
+    catch(error){busy=false;dialog.querySelectorAll('button').forEach(button=>button.disabled=false);dialog.querySelector('#finish-error').textContent=error.message;}
+  };
+}
+async function reopenDay(){if(saveBusy)return;try{await save(completedDay(day(),false),'Day reopened. You can keep logging.');}catch(error){msg=error.message;render();}}
+function progress(){
+  const w=weeklySnapshot(records),a=w.all;progressDay=w.today;
+  return '<div class="row progress-heading"><h2>Progress</h2></div><p class="compact muted">This week: '+shortDay(w.start)+' – '+shortDay(w.end)+' · Mon–Sun</p><p class="compact muted">Charts show recorded days. Weekly trackers use this week; missing days stay unlogged.</p>'+weightBars(a.map(r=>({date:r.entry_date,v:num(r.data.weight)})),'Weight (lb)',weeklyGoal('weight',w))+chart('Calories consumed',a.map(r=>({date:r.entry_date,v:metrics(r.data).intake})),weeklyGoal('calories',w))+chart('Protein (g)',a.map(r=>({date:r.entry_date,v:metrics(r.data).protein})),weeklyGoal('protein',w))+chart('Strength volume (lb)',a.map(r=>({date:r.entry_date,v:metrics(r.data).volume})),weeklyGoal('strength',w));
+}
+
+function science(){let d=day();return datecontrol()+'<h2>Science review</h2><p class="muted">Research-informed feedback recorded from your ChatGPT check-in. Colors describe goal alignment, not moral judgments about food.</p>'+ratings(d)+rows(d.sources||[],s=>'<span>'+esc(s.title||s)+'</span>'+(/^https:\/\//.test(s.url||"")?' · <a rel="noopener noreferrer" target="_blank" href="'+esc(s.url)+'">Study</a>':""))}
+function render(){
+  logout.hidden=!session;nav.hidden=!session;renderedDay=journalToday();
+  if(!session){
+    app.innerHTML='<div class="card"><h2>Connect your device</h2><p class="muted">Enter your private access code once. Your device will remember access. No account needed.</p><form id="pair"><label>Access code<input name="code" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required></label><button class="primary full">Connect and remember</button></form><p role="status" class="notice">'+esc(msg)+'</p></div>';
+    document.querySelector('#pair').onsubmit=event=>{event.preventDefault();connectDevice(String(new FormData(event.target).get('code')||'').trim());};return;
+  }
+  nav.innerHTML=['Today','Journal','Progress','Science'].map(t=>'<button class="'+(t===tab?'active':'')+'" data-tab="'+t+'">'+({Today:'◉',Journal:'▤',Progress:'↗',Science:'✳'}[t])+'<br>'+t+'</button>').join('');
+  nav.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(document.querySelector('#editor')&&!confirm('Leave without saving your changes?'))return;if(saveBusy)return;tab=button.dataset.tab;msg='';render();refreshProgress();});
+  app.innerHTML=syncStrip()+(msg?'<p role="status" class="notice compact">'+esc(msg)+'</p>':'')+({Today:today,Journal:journal,Progress:progress,Science:science}[tab])();
+  document.querySelector('#refresh-journal').onclick=refreshProgress;updateSyncLabel();
+  const date=document.querySelector('#date');if(date)date.onchange=()=>{if(!validDay(date.value)||date.value>journalToday())return;selected=date.value;msg='';render();};
+  document.querySelectorAll('.openDay').forEach(button=>button.onclick=()=>{selected=button.dataset.date;tab='Today';msg='';render();});
+  const editButton=document.querySelector('#edit');if(editButton)editButton.onclick=edit;
+  const finish=document.querySelector('#finish-day');if(finish)finish.onclick=finishDay;
+  const reopen=document.querySelector('#reopen-day');if(reopen)reopen.onclick=reopenDay;
+  const newDay=document.querySelector('#newDay');if(newDay)newDay.onclick=()=>{selected=journalToday();tab='Today';msg='';render();edit();};
+  DailyMeals.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:commitMeal});
+  const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+}
+function edit(){
+  const d=JSON.parse(JSON.stringify(day())),date=selected,fields=[['weight','Weight (lb)'],['tdee','Estimated total daily burn (kcal)'],['sleep','Sleep (hours)'],['water','Water (oz)']];
+  app.innerHTML='<h2>Edit '+esc(selected)+'</h2><form id="editor">'+fields.map(([key,label])=>'<label>'+label+'<input type="number" min="0" step="any" name="'+key+'" value="'+esc(d[key]??'')+'"></label>').join('')+'<label>Day status<select name="status"><option value="In progress">In progress</option><option value="Saved" '+(d.status==='Saved'?'selected':'')+'>Complete</option></select></label><label>Notes<textarea name="notes">'+esc(d.notes||'')+'</textarea></label><details><summary>Detailed records (optional JSON editor)</summary>'+['meals','strength','cardio','ratings','sources'].map(key=>'<label>'+key+'<textarea rows="5" name="'+key+'">'+esc(JSON.stringify(d[key]||[],null,2))+'</textarea></label>').join('')+'</details><p class="notice" id="error" role="alert"></p><button class="primary full">Save entry</button></form><p><button id="cancel" type="button">Cancel</button></p>';
+  document.querySelector('#cancel').onclick=()=>{if(!saveBusy){render();refreshProgress();}};
+  document.querySelector('#editor').onsubmit=async event=>{
+    event.preventDefault();if(saveBusy)return;const form=event.target,fieldsIn=new FormData(form),out={...d};
+    try{
+      for(const[key]of fields){const raw=fieldsIn.get(key);if(raw!==''&&(num(raw)==null||Number(raw)<0))throw Error('Enter valid nonnegative measurements.');out[key]=num(raw);}
+      out.status=fieldsIn.get('status');out.notes=fieldsIn.get('notes');
+      for(const key of ['meals','strength','cardio','ratings','sources']){out[key]=JSON.parse(fieldsIn.get(key));if(!Array.isArray(out[key]))throw Error(key+' must be a list');}
+      if(JSON.stringify(d.meals||[])!==JSON.stringify(out.meals)){out.status='In progress';out.nutritionEditedAt=new Date().toISOString();out.nutritionReviewSnapshot=JSON.stringify(d.ratings||[]);}
+      if(out.status!=='Saved')delete out.finishedAt;
+      form.querySelector('button[type="submit"],button.primary').disabled=true;
+      await save(out,'Entry saved.',{expectedDate:date,expectedData:d});
+    }catch(error){const errorLabel=document.querySelector('#error');if(errorLabel)errorLabel.textContent=error.message;if(form.isConnected)form.querySelector('button[type="submit"],button.primary').disabled=false;}
+  };
+}
+const DEVICE_KEY="daily-check-in:private-device:v1";function readDevice(){try{return localStorage.getItem(DEVICE_KEY)||""}catch{return ""}}function forgetDevice(){try{localStorage.removeItem(DEVICE_KEY)}catch{}}
+async function connectDevice(manual=""){const params=new URLSearchParams(location.hash.slice(1)),paired=params.get("connect")||"";if(paired)history.replaceState(null,"",location.pathname+location.search);const code=manual||paired||readDevice();if(!/^[a-zA-Z0-9]{32}$/.test(code)){if(manual)msg="Check that you copied the complete access code.";render();return}app.innerHTML='<div class="card"><p>Opening your journal…</p></div>';try{session={code};await load();try{localStorage.setItem(DEVICE_KEY,code)}catch{msg="This browser cannot remember access. Keep your private setup link.";render()}}catch(err){session=null;records=[];if(err.status===401)forgetDevice();msg=err.status===401?"Access code is incorrect or expired.":"Could not connect. Check your internet connection and try again.";render()}}
+logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;records=[];lastSyncAt=null;syncError="";msg="Device disconnected.";render()};
+setInterval(refreshProgress,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshProgress()});window.addEventListener("focus",refreshProgress);window.addEventListener("online",refreshProgress);window.addEventListener("offline",updateSyncLabel);connectDevice();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
+</script></body></html>
