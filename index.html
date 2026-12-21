@@ -21,33 +21,75 @@ function energyFor(d,date){return DailyEnergy.resolve(d,records,date||records.fi
 function metrics(d,date){let meals=Array.isArray(d.meals)?d.meals:[],strength=Array.isArray(d.strength)?d.strength:[],cardio=Array.isArray(d.cardio)?d.cardio:[];let intake=meals.length?sum(meals,"calories"):num(d.calories),protein=meals.length?sum(meals,"protein"):num(d.protein),burn=energyFor(d,date).total,sets=sum(strength,"sets"),volume=strength.length&&strength.every(x=>[x.sets,x.reps,x.weight].every(v=>num(v)!=null))?strength.reduce((s,x)=>s+x.sets*x.reps*x.weight*(x.multiplier||1),0):null;return{intake,protein,burn,sets,volume,deficit:burn!=null&&intake!=null?burn-intake:null,cardio:sum(cardio,"minutes"),carbs:meals.length?sum(meals,"carbs"):num(d.carbs),fat:meals.length?sum(meals,"fat"):num(d.fat)}}
 async function req(action,body={}){if(!session?.code)throw Error("Unlock your journal first.");const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{let res=await fetch(URLBASE+"/functions/v1/daily-checkin-personal",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json","x-journal-code":session.code},body:JSON.stringify({action,...body}),cache:"no-store",signal:controller.signal});let j=await res.json();if(!res.ok){let err=Error(j?.message||"Request failed");err.status=res.status;throw err;}return j}finally{clearTimeout(timer)}}
 async function load(){const generation=++dataGeneration,code=session?.code,next=await req("list");if(generation!==dataGeneration||session?.code!==code)return;if(!Array.isArray(next))throw Error("Invalid journal response");records=next;lastSyncAt=new Date();syncError="";render()}
+function journalValue(value){
+  if(Array.isArray(value))return value.map(journalValue);
+  if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,journalValue(value[key])]));
+  return value;
+}
+const journalEqual=(a,b)=>JSON.stringify(journalValue(a))===JSON.stringify(journalValue(b));
+const journalRevision=row=>row?.updated_at??null;
+const validSaveRow=(row,date)=>row?.entry_date===date&&row.data&&typeof row.data==="object"&&!Array.isArray(row.data)&&Number.isFinite(Date.parse(row.updated_at));
+function syncJournal(next){records=next;lastSyncAt=new Date();syncError="";}
+function saveUncertain(pending){
+  return pending.acknowledged
+    ?"Saved, but this device hasn't verified the latest copy. Tap Save again to check without writing."
+    :"Couldn't verify the save. Your draft is still here. Tap Save again to check without writing.";
+}
+async function reconcileSave(pending){
+  let next;
+  try{next=await req("list");}catch{throw Error(saveUncertain(pending));}
+  if(session!==pending.session||pendingSave!==pending)return "disconnected";
+  if(!Array.isArray(next))throw Error(saveUncertain(pending));
+  const row=next.find(r=>r?.entry_date===pending.date);
+  if(row&&!validSaveRow(row,pending.date))throw Error(saveUncertain(pending));
+  if(validSaveRow(row,pending.date)&&journalRevision(row)!==pending.revision&&journalEqual(row.data,pending.data)){
+    syncJournal(next);pendingSave=null;return "confirmed";
+  }
+  if(journalRevision(row)===pending.revision){
+    if(pending.acknowledged||!journalEqual(row?.data??{},pending.beforeData))throw Error(saveUncertain(pending));
+    syncJournal(next);pendingSave=null;return "unchanged";
+  }
+  syncJournal(next);pendingSave=null;return "conflict";
+}
 async function save(data,message="Saved securely.",context={}){
   if(!session)throw Error("Unlock your journal first.");
   if(saveBusy)throw Error("A save is already in progress.");
-  const date=context.expectedDate||selected,code=session.code;
+  const date=context.expectedDate||selected,owner=session;
   if(date!==selected)throw Error("The selected date changed. Reopen the entry and try again.");
-  const before=records.find(r=>r.entry_date===date),expected=context.expectedData??before?.data??{};
-  if(JSON.stringify(expected)!==JSON.stringify(before?.data||{}))throw Error("This entry changed. Reopen it to use the latest version.");
-  const view=captureView();saveBusy=true;dataGeneration++;updateSyncLabel();
+  const view=captureView(),checking=pendingSave;
+  saveBusy=true;dataGeneration++;updateSyncLabel();
+  const report=()=>{msg=message;render();restoreView(view);};
   try{
-    const prepared=DailyEnergy.prepare(data,records,date);
-    const result=await req("save",{date,data:prepared,expected_updated_at:before?.updated_at??null});
-    if(session?.code!==code)return;
-    if(!result?.saved)throw Error("The journal did not confirm the save. Refresh before trying again.");
-    const entry=result.entry;
-    if(entry?.entry_date===date&&entry.data&&entry.updated_at){
-      records=[entry,...records.filter(r=>r.entry_date!==date)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date));
-      lastSyncAt=new Date();syncError="";
-    }else{
-      // Older service responses must be reloaded before another guarded write.
-      const next=await req("list");if(session?.code!==code)return;
-      if(!Array.isArray(next))throw Error("Saved, but could not reload. Refresh before editing again.");
-      records=next;lastSyncAt=new Date();syncError="";
+    if(checking){
+      if(checking.date!==date)throw Error("An earlier save still needs checking. Return to "+checking.date+" and tap Save to check it.");
+      const status=await reconcileSave(checking);
+      if(status==="disconnected")return;
+      if(status==="unchanged")throw Error("I couldn't find your previous save. Tap Save again to submit your draft.");
+      if(status==="conflict")throw Error("A different version was saved. Your draft is still open. Copy your changes before reopening the latest entry.");
+      if(!journalEqual(checking.draft,data))throw Error("The earlier save is confirmed. This draft has changed; copy it before reopening the saved entry.");
+      report();return;
     }
-    msg=message;render();restoreView(view);
-  }catch(error){
-    if(error.status===409){syncError="A newer update is available. Close this edit and refresh before saving.";}
-    throw error;
+    const before=records.find(r=>r.entry_date===date),expected=context.expectedData??before?.data??{};
+    if(!journalEqual(expected,before?.data||{}))throw Error("This entry changed. Copy your draft before reopening the latest entry.");
+    const prepared=DailyEnergy.prepare(data,records,date);
+    const pending={session:owner,date,revision:journalRevision(before),beforeData:before?.data??{},data:prepared,draft:data,acknowledged:false};
+    let result,rejected=false;
+    try{result=await req("save",{date,data:prepared,expected_updated_at:pending.revision});}
+    catch(error){if(session!==owner)return;rejected=error.status===409;if(error.status>=400&&error.status<500&&![408,409,425,429].includes(error.status))throw error;}
+    if(session!==owner)return;
+    pending.acknowledged=result?.saved===true;
+    const entry=result?.entry;
+    if(pending.acknowledged&&validSaveRow(entry,date)){
+      syncJournal([entry,...records.filter(r=>r.entry_date!==date)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)));
+      report();return;
+    }
+    pendingSave=pending;
+    const status=await reconcileSave(pending);
+    if(status==="disconnected")return;
+    if(status==="confirmed"){report();return;}
+    if(status==="conflict")throw Error("A different version was saved. Your draft is still open. Copy your changes before reopening the latest entry.");
+    if(rejected)throw Error("The journal rejected the save. Refresh before trying again; your draft is still here.");
+    throw Error("I couldn't find your save. Your draft is still here. Tap Save again to submit it.");
   }finally{saveBusy=false;updateSyncLabel();}
 }
 async function commitMeal(data,message,context={}){
@@ -93,7 +135,8 @@ function today(){
   +'<div class="day-actions"><button id="edit" type="button">Edit entry</button><button id="'+(complete?'reopen-day':'finish-day')+'" type="button" class="primary" '+(!hasLoggedData(d)?'disabled':'')+'>'+(complete?'Reopen day':selected===journalToday()?'Finish today':'Finish this day')+'</button></div></div>';
 }
 function hasLoggedData(d){return [d.weight,d.calories,d.protein,d.sleep,d.water].some(v=>num(v)!=null)||['meals','strength','cardio'].some(k=>Array.isArray(d[k])&&d[k].length)||Boolean(d.strengthSession)||Boolean(d.notes)}
-function journal(){return '<h2>Journal</h2><p class="muted compact">Your saved days, newest first.</p>'+rows(records,r=>{let m=metrics(r.data);return '<button class="full openDay" data-date="'+esc(r.entry_date)+'"><div class="row"><b>'+esc(r.entry_date)+'</b><span>'+unit(r.data.weight,'lb')+'</span></div><small>'+unit(m.intake,'kcal')+' eaten · '+unit(m.sets,'sets')+' · '+(r.data.status==='Saved'?'Complete':'In progress')+'</small></button>'})+'<button id="newDay" class="primary full">Log today</button><p><button id="export" class="full">Export private JSON backup</button></p>'}
+function backupLabel(){return lastSyncAt?'Last synced '+lastSyncAt.toISOString().slice(0,10)+' '+lastSyncAt.toISOString().slice(11,16)+' UTC. This snapshot may not include newer saves.':'Sync your journal before exporting a snapshot.'}
+function journal(){return '<h2>Journal</h2><p class="muted compact">Your saved days, newest first.</p>'+rows(records,r=>{let m=metrics(r.data);return '<button class="full openDay" data-date="'+esc(r.entry_date)+'"><div class="row"><b>'+esc(r.entry_date)+'</b><span>'+unit(r.data.weight,'lb')+'</span></div><small>'+unit(m.intake,'kcal')+' eaten · '+unit(m.sets,'sets')+' · '+(r.data.status==='Saved'?'Complete':'In progress')+'</small></button>'})+'<button id="newDay" class="primary full">Log today</button><p><button id="export" class="full">Export private JSON snapshot</button><small class="muted" id="snapshot-time">'+esc(backupLabel())+'</small></p>'}
 function chart(label,values,footer=""){return weightBars(values,label,footer)}
 function weightBars(values,label="Weight (lb)",footer=""){
   const weight=label==="Weight (lb)";
@@ -177,10 +220,11 @@ function weeklyGoal(kind,w){
   return wrap('<div class="weekly-title">'+goal+' / week</div><div class="weekly-now">'+v.days+' / '+v.goal+' days logged'+(v.fromPlan?'':' · frequency minimum')+'</div>'+weeklyMeter(v.days,v.goal,v.days+' of '+v.goal+' strength days; muscle coverage not verified')+'<p class="weekly-status">'+v.sets+' sets · '+unit(v.volume,'lb')+' recorded volume</p><small>'+(v.days>=v.goal?'Frequency target reached. ':'')+'Major-muscle coverage is not verified. '+(v.volumeDays<v.days?'Some load totals are incomplete. ':'')+'Use your training plan and recovery to guide the next session.</small>'+research('The 2026 ACSM review supports regular progressive resistance training; two or more days is a useful minimum, with all major muscle groups included across training. Total pounds lifted is descriptive, because machines, exercises and range of motion differ. Research does not establish one universal weekly tonnage target. Higher set volumes can support hypertrophy, but sets must be considered per muscle and alongside effort and recovery.',[['ACSM position stand, 2026','https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/']]));
 }
 
-let lastSyncAt=null,syncError='',refreshBusy=false,saveBusy=false,dataGeneration=0,progressDay='',renderedDay=journalToday();
+let pendingSave=null,lastSyncAt=null,syncError='',refreshBusy=false,saveBusy=false,dataGeneration=0,progressDay='',renderedDay=journalToday();
 const timeLabel=value=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}).format(new Date(value));
 function syncText(){
   if(syncError)return syncError;
+  if(pendingSave&&!saveBusy)return 'Save awaiting verification · '+pendingSave.date;
   if(navigator.onLine===false)return 'Offline · '+(lastSyncAt?'showing data synced '+timeLabel(lastSyncAt)+' ET':'connect to load your journal');
   if(saveBusy)return 'Saving…';
   const stamp=(tab==='Today'||tab==='Science'?records.find(r=>r.entry_date===selected)?.updated_at:records.map(r=>r.updated_at).filter(Boolean).sort().at(-1));
@@ -188,13 +232,24 @@ function syncText(){
   return updated+(lastSyncAt?'synced '+timeLabel(lastSyncAt)+' ET':'waiting for a refresh');
 }
 function syncStrip(){return '<div class="sync-strip"><span id="journal-sync" role="status" aria-live="polite">'+esc(syncText())+'</span><button id="refresh-journal" type="button" aria-label="Refresh journal">Refresh</button></div>'}
-function updateSyncLabel(){for(const selector of ['#journal-sync','#weekly-sync']){const el=document.querySelector(selector);if(el)el.textContent=syncText();}for(const selector of ['#refresh-journal','#refresh-progress']){const button=document.querySelector(selector);if(button){button.disabled=refreshBusy||saveBusy;button.textContent=refreshBusy?'Refreshing…':'Refresh';}}}
+function updateSyncLabel(){const snapshot=document.querySelector('#snapshot-time');if(snapshot)snapshot.textContent=backupLabel();for(const selector of ['#journal-sync','#weekly-sync']){const el=document.querySelector(selector);if(el)el.textContent=syncText();}for(const selector of ['#refresh-journal','#refresh-progress']){const button=document.querySelector(selector);if(button){button.disabled=refreshBusy||saveBusy;button.textContent=refreshBusy?'Refreshing…':pendingSave?'Check save':'Refresh';button.setAttribute('aria-label',pendingSave?'Check save':'Refresh journal');}}}
 function isEditing(){return Boolean(document.querySelector('#editor')||document.querySelector('#meal-panel[open]')||document.querySelector('#finish-panel[open]')||document.querySelector('#workout-panel[open]')||document.activeElement?.matches?.('input,textarea,select'))}
 function detailKey(el,index){return el.dataset.viewDetail?'view:'+el.dataset.viewDetail:el.dataset.weeklyResearch?'weekly:'+el.dataset.weeklyResearch:el.dataset.trainingHistory?'training:'+el.dataset.trainingHistory:el.dataset.mealDisclosure!=null?'meal:'+el.dataset.mealDisclosure:'detail:'+index}
 function captureView(){return{tab,date:selected,scroll:window.scrollY,open:[...document.querySelectorAll('details')].map((el,i)=>el.open?detailKey(el,i):null).filter(Boolean)}}
 function restoreView(view){if(!view||view.tab!==tab||view.date!==selected)return;[...document.querySelectorAll('details')].forEach((el,i)=>{el.open=view.open.includes(detailKey(el,i));});window.scrollTo(0,view.scroll)}
+async function checkPendingSave(){
+  if(!pendingSave||saveBusy||refreshBusy||isEditing())return;
+  const pending=pendingSave,view=captureView();saveBusy=true;dataGeneration++;updateSyncLabel();
+  try{
+    const status=await reconcileSave(pending);
+    if(status==='disconnected')return;
+    msg=status==='confirmed'?'Previous save verified.':status==='conflict'?'A different version was saved. Showing the latest entry.':'The earlier change was not found in the latest journal copy.';
+    render();restoreView(view);
+  }catch(error){syncError=error.message.replace('Tap Save again to check without writing.','Use Check save to try again without writing.');}
+  finally{saveBusy=false;updateSyncLabel();}
+}
 async function refreshProgress(){
-  if(!session||document.hidden||isEditing()||refreshBusy||saveBusy)return;
+  if(!session||document.hidden||isEditing()||refreshBusy||saveBusy||pendingSave)return;
   const code=session.code,generation=dataGeneration;refreshBusy=true;updateSyncLabel();
   try{
     const next=await req('list');
@@ -243,7 +298,7 @@ function render(){
   nav.innerHTML=['Today','Journal','Progress','Science'].map(t=>'<button class="'+(t===tab?'active':'')+'" data-tab="'+t+'">'+({Today:'◉',Journal:'▤',Progress:'↗',Science:'✳'}[t])+'<br>'+t+'</button>').join('');
   nav.querySelectorAll('button').forEach(button=>button.onclick=()=>{if(document.querySelector('#editor')&&!confirm('Leave without saving your changes?'))return;if(saveBusy)return;tab=button.dataset.tab;msg='';render();refreshProgress();});
   app.innerHTML=syncStrip()+(msg?'<p role="status" class="notice compact">'+esc(msg)+'</p>':'')+({Today:today,Journal:journal,Progress:progress,Science:science}[tab])();
-  document.querySelector('#refresh-journal').onclick=refreshProgress;updateSyncLabel();
+  document.querySelector('#refresh-journal').onclick=()=>pendingSave?checkPendingSave():refreshProgress();updateSyncLabel();
   const date=document.querySelector('#date');if(date)date.onchange=()=>{if(!validDay(date.value)||date.value>journalToday())return;selected=date.value;msg='';render();};
   document.querySelectorAll('.openDay').forEach(button=>button.onclick=()=>{selected=button.dataset.date;tab='Today';msg='';render();});
   const editButton=document.querySelector('#edit');if(editButton)editButton.onclick=edit;
@@ -252,7 +307,7 @@ function render(){
   const newDay=document.querySelector('#newDay');if(newDay)newDay.onclick=()=>{selected=journalToday();tab='Today';msg='';render();edit();};
   DailyEnergyUI.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:save});
   DailyMeals.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:commitMeal});
-  const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-backup.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=()=>{if(!lastSyncAt)return;const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-snapshot-'+lastSyncAt.toISOString().replace(/[:.]/g,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 }
 function edit(){
   const d=JSON.parse(JSON.stringify(day())),date=selected,fields=[['weight','Weight (lb)'],['sleep','Sleep (hours)'],['water','Water (oz)']];
@@ -275,7 +330,7 @@ function edit(){
 }
 const DEVICE_KEY="daily-check-in:private-device:v1";function readDevice(){try{return localStorage.getItem(DEVICE_KEY)||""}catch{return ""}}function forgetDevice(){try{localStorage.removeItem(DEVICE_KEY)}catch{}}
 async function connectDevice(manual=""){const params=new URLSearchParams(location.hash.slice(1)),paired=params.get("connect")||"";if(paired)history.replaceState(null,"",location.pathname+location.search);const code=manual||paired||readDevice();if(!/^[a-zA-Z0-9]{32}$/.test(code)){if(manual)msg="Check that you copied the complete access code.";render();return}app.innerHTML='<div class="card"><p>Opening your journal…</p></div>';try{session={code};await load();try{localStorage.setItem(DEVICE_KEY,code)}catch{msg="This browser cannot remember access. Keep your private setup link.";render()}}catch(err){session=null;records=[];if(err.status===401)forgetDevice();msg=err.status===401?"Access code is incorrect or expired.":"Could not connect. Check your internet connection and try again.";render()}}
-logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;records=[];lastSyncAt=null;syncError="";msg="Device disconnected.";render()};
+logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;pendingSave=null;records=[];lastSyncAt=null;syncError="";msg="Device disconnected.";render()};
 setInterval(refreshProgress,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshProgress()});window.addEventListener("focus",refreshProgress);window.addEventListener("online",refreshProgress);window.addEventListener("offline",updateSyncLabel);connectDevice();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 </script></body></html>
 
