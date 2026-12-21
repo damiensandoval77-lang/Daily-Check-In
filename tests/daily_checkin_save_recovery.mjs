@@ -22,7 +22,7 @@ function fixture(mode,{start=original}={}){
         if(offline)throw new Error('offline');
         const data=server?.data;
         // The database can reorder JSON object keys.
-        return server?[copied({...server,data:data?.collection?{collection:[{a:1,b:2}],notes:data.notes}:data})]:[];
+        return server?[copied({...server,data:data?.collection?{...data,collection:[{a:1,b:2}]}:data})]:[];
       }
       assert.equal(action,'save');assert.equal(body.date,date);writes++;
       const fault=nextFault;nextFault=null;
@@ -41,7 +41,7 @@ function fixture(mode,{start=original}={}){
     },
   });
   vm.runInContext(functions,context);
-  return {context,save:(value=draft,expected=original.data)=>context.save(value,'Saved',{expectedDate:date,expectedData:expected}),
+  return {context,save:(value=draft,expected=original.data,intent)=>context.save(value,'Saved',{expectedDate:date,expectedData:expected,intent}),
     stats:()=>[writes,lists,renders],online:()=>offline=false,server:()=>server};
 }
 {
@@ -77,4 +77,21 @@ for(const [mode,re] of [['partial-ack',/Saved, but/],['lost-ack-offline',/Couldn
   const f=fixture('invalid-ack');await assert.rejects(f.save(),/Saved, but/);
   assert.deepEqual(f.stats(),[1,1,0]);assert.equal(f.context.records[0].entry_date,date);
 }
-console.log('9 synthetic save-recovery paths passed; no network used.');
+for (const key of ['finish-day','meal-portion']) {
+  const f=fixture('lost-ack-offline');
+  const intent={owner:{},key};
+  const field=key==='finish-day'?'finishedAt':'nutritionEditedAt';
+  await assert.rejects(f.save({...draft,[field]:'first'},original.data,intent),/Couldn't verify/);
+  f.online();
+  await f.save({...draft,[field]:'later'},original.data,intent);
+  assert.deepEqual(f.stats(),[1,2,1]);
+  assert.equal(f.server().data[field],'first');
+}
+{
+  const f=fixture('lost-ack-offline'),owner={};
+  await assert.rejects(f.save(draft,original.data,{owner,key:'first'}),/Couldn't verify/);
+  f.online();
+  await assert.rejects(f.save({...draft,notes:'New draft'},original.data,{owner,key:'different'}),/draft has changed/);
+  assert.deepEqual(f.stats(),[1,2,0]);
+}
+console.log('12 synthetic save-recovery paths passed; no network used.');

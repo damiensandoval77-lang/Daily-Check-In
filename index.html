@@ -56,7 +56,7 @@ async function save(data,message="Saved securely.",context={}){
   if(saveBusy)throw Error("A save is already in progress.");
   const date=context.expectedDate||selected,owner=session;
   if(date!==selected)throw Error("The selected date changed. Reopen the entry and try again.");
-  const view=captureView(),checking=pendingSave;
+  const view=captureView(),checking=pendingSave,intent=context.intent;
   saveBusy=true;dataGeneration++;updateSyncLabel();
   const report=()=>{msg=message;render();restoreView(view);};
   try{
@@ -66,13 +66,18 @@ async function save(data,message="Saved securely.",context={}){
       if(status==="disconnected")return;
       if(status==="unchanged")throw Error("I couldn't find your previous save. Tap Save again to submit your draft.");
       if(status==="conflict")throw Error("A different version was saved. Your draft is still open. Copy your changes before reopening the latest entry.");
-      if(!journalEqual(checking.draft,data))throw Error("The earlier save is confirmed. This draft has changed; copy it before reopening the saved entry.");
+      // A form's submitted controls represent user intent. Regenerated
+      // timestamps or per-item IDs never cause another write.
+      const unchanged=checking.intent||intent
+        ?Boolean(checking.intent&&intent&&checking.intent.owner===intent.owner&&checking.intent.key===intent.key)
+        :journalEqual(checking.draft,data);
+      if(!unchanged)throw Error("The earlier save is confirmed. This draft has changed; copy it before reopening the saved entry.");
       report();return;
     }
     const before=records.find(r=>r.entry_date===date),expected=context.expectedData??before?.data??{};
     if(!journalEqual(expected,before?.data||{}))throw Error("This entry changed. Copy your draft before reopening the latest entry.");
     const prepared=DailyEnergy.prepare(data,records,date);
-    const pending={session:owner,date,revision:journalRevision(before),beforeData:before?.data??{},data:prepared,draft:data,acknowledged:false};
+    const pending={session:owner,date,revision:journalRevision(before),beforeData:before?.data??{},data:prepared,draft:data,intent,acknowledged:false};
     let result,rejected=false;
     try{result=await req("save",{date,data:prepared,expected_updated_at:pending.revision});}
     catch(error){if(session!==owner)return;rejected=error.status===409;if(error.status>=400&&error.status<500&&![408,409,425,429].includes(error.status))throw error;}
@@ -278,7 +283,7 @@ function finishDay(){
   dialog.querySelector('#cancel-finish').onclick=close;dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});dialog.addEventListener('close',()=>dialog.remove());document.body.append(dialog);dialog.showModal();
   dialog.querySelector('#confirm-finish').onclick=async()=>{
     if(busy)return;busy=true;dialog.querySelectorAll('button').forEach(button=>button.disabled=true);
-    try{await save(completedDay(snapshot,true),'Day complete. Weekly trackers updated.',{expectedDate:date,expectedData:snapshot});busy=false;close();}
+    try{await save(completedDay(snapshot,true),'Day complete. Weekly trackers updated.',{expectedDate:date,expectedData:snapshot,intent:{owner:dialog,key:'finish-day'}});busy=false;close();}
     catch(error){busy=false;dialog.querySelectorAll('button').forEach(button=>button.disabled=false);dialog.querySelector('#finish-error').textContent=error.message;}
   };
 }
@@ -324,7 +329,7 @@ function edit(){
       if(JSON.stringify(d.meals||[])!==JSON.stringify(out.meals)){out.status='In progress';out.nutritionEditedAt=new Date().toISOString();out.nutritionReviewSnapshot=JSON.stringify(d.ratings||[]);}
       if(out.status!=='Saved')delete out.finishedAt;
       form.querySelector('button[type="submit"],button.primary').disabled=true;
-      await save(out,'Entry saved.',{expectedDate:date,expectedData:d});
+      await save(out,'Entry saved.',{expectedDate:date,expectedData:d,intent:{owner:form,key:JSON.stringify([...fieldsIn])}});
     }catch(error){const errorLabel=document.querySelector('#error');if(errorLabel)errorLabel.textContent=error.message;if(form.isConnected)form.querySelector('button[type="submit"],button.primary').disabled=false;}
   };
 }

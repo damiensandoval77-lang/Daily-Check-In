@@ -136,7 +136,8 @@ class JournalAPI:
                             self.records.insert(0, entry)
                         self.saves.append(copy.deepcopy(body))
                         result, status = {"saved": True, "entry": copy.deepcopy(entry)}, 200
-                        if fault == "abort-after-commit":
+                        if fault in {"abort-after-commit", "abort-after-commit-offline"}:
+                            self.fail_lists = fault == "abort-after-commit-offline"
                             route.abort()
                             return
                         if fault == "ack-without-row":
@@ -442,6 +443,46 @@ def run_save_recovery(browser, base, width):
     return len(modes)
 
 
+def run_generated_field_recovery(browser, base, width):
+    for action, field in [("finish", "finishedAt"), ("portion", "nutritionEditedAt")]:
+        context, page, api, errors = new_page(browser, base, width)
+        try:
+            api.save_fault = "abort-after-commit-offline"
+            if action == "finish":
+                page.locator("#finish-day").click()
+                dialog = page.locator("#finish-panel")
+                submit = dialog.locator("#confirm-finish")
+                error = dialog.locator("#finish-error")
+            else:
+                page.locator('details[data-view-detail="food"] > summary').click()
+                page.locator('details[data-meal-disclosure="0"] > summary').click()
+                page.locator('[data-meal-action="portion"]').first.click()
+                dialog = page.locator("#meal-panel")
+                dialog.locator('[name="factor"]').fill("0.5")
+                submit = dialog.get_by_role("button", name="Save portion")
+                error = dialog.locator("#meal-error")
+            submit.click()
+            expect(error).to_contain_text("Couldn't verify the save")
+            assert api.save_attempts == 1 and len(api.saves) == 1
+            original = copy.deepcopy(api.row())
+            assert original["data"].get(field)
+            page.clock.fast_forward(12000)
+            api.fail_lists = False
+            submit.click()
+            expect(dialog).to_have_count(0)
+            assert api.save_attempts == 1 and len(api.saves) == 1
+            assert api.row() == original
+            if action == "finish":
+                assert api.row()["data"]["status"] == "Saved"
+                expect(page.locator("#app")).to_contain_text("Day complete. Weekly trackers updated.")
+            else:
+                assert api.row()["data"]["meals"][0]["calories"] == 100
+                expect(page.locator("#app")).to_contain_text("Portion updated.")
+            assert not errors and not api.errors, (errors, api.errors)
+        finally:
+            context.close()
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -473,6 +514,8 @@ def main():
                     for width in [320, 390]:
                         result = run_acceptance(browser, base, name, width)
                         results.append(result)
+                        run_generated_field_recovery(browser, base, width)
+                        print(f"PASS {name} {width}px: Finish Day and meal correction recover without rewriting", flush=True)
                         print(f"PASS {name} {width}px: {run_save_recovery(browser, base, width)} save-recovery cases", flush=True)
                         print(f"PASS {name} {width}px: {len(result['passed'])} acceptance groups", flush=True)
                 finally:
