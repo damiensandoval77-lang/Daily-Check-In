@@ -20,7 +20,7 @@ const num=x=>x==null||x===""?null:Number.isFinite(Number(x))?Number(x):null,fmt=
 function energyFor(d,date){return DailyEnergy.resolve(d,records,date||records.find(r=>r.data===d)?.entry_date||selected)}
 function metrics(d,date){let meals=Array.isArray(d.meals)?d.meals:[],strength=Array.isArray(d.strength)?d.strength:[],cardio=Array.isArray(d.cardio)?d.cardio:[];let intake=meals.length?sum(meals,"calories"):num(d.calories),protein=meals.length?sum(meals,"protein"):num(d.protein),burn=energyFor(d,date).total,sets=sum(strength,"sets"),volume=strength.length&&strength.every(x=>[x.sets,x.reps,x.weight].every(v=>num(v)!=null))?strength.reduce((s,x)=>s+x.sets*x.reps*x.weight*(x.multiplier||1),0):null;return{intake,protein,burn,sets,volume,deficit:burn!=null&&intake!=null?burn-intake:null,cardio:sum(cardio,"minutes"),carbs:meals.length?sum(meals,"carbs"):num(d.carbs),fat:meals.length?sum(meals,"fat"):num(d.fat)}}
 async function req(action,body={}){if(!session?.code)throw Error("Unlock your journal first.");const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{let res=await fetch(URLBASE+"/functions/v1/daily-checkin-personal",{method:"POST",headers:{apikey:KEY,"Content-Type":"application/json","x-journal-code":session.code},body:JSON.stringify({action,...body}),cache:"no-store",signal:controller.signal});let j=await res.json();if(!res.ok){let err=Error(j?.message||"Request failed");err.status=res.status;throw err;}return j}finally{clearTimeout(timer)}}
-async function load(){const generation=++dataGeneration,code=session?.code,next=await req("list");if(generation!==dataGeneration||session?.code!==code)return;if(!Array.isArray(next))throw Error("Invalid journal response");records=next;lastSyncAt=new Date();syncError="";render()}
+async function load(){const generation=++dataGeneration,code=session?.code,next=await req("list");if(generation!==dataGeneration||session?.code!==code)return;if(!Array.isArray(next))throw Error("Invalid journal response");syncJournal(next);render()}
 function journalValue(value){
   if(Array.isArray(value))return value.map(journalValue);
   if(value&&typeof value==="object")return Object.fromEntries(Object.keys(value).sort().map(key=>[key,journalValue(value[key])]));
@@ -29,7 +29,9 @@ function journalValue(value){
 const journalEqual=(a,b)=>JSON.stringify(journalValue(a))===JSON.stringify(journalValue(b));
 const journalRevision=row=>row?.updated_at??null;
 const validSaveRow=(row,date)=>row?.entry_date===date&&row.data&&typeof row.data==="object"&&!Array.isArray(row.data)&&Number.isFinite(Date.parse(row.updated_at));
-function syncJournal(next){records=next;lastSyncAt=new Date();syncError="";}
+// A successful full list and a per-entry save receipt have different coverage.
+function syncJournal(next){records=next;lastSyncAt=new Date();lastSaveAckAt=null;syncError="";}
+function acknowledgeJournalEntry(entry,date){records=[entry,...records.filter(r=>r.entry_date!==date)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date));lastSaveAckAt=new Date();}
 function saveUncertain(pending){
   return pending.acknowledged
     ?"Saved, but this device hasn't verified the latest copy. Tap Save again to check without writing."
@@ -85,7 +87,7 @@ async function save(data,message="Saved securely.",context={}){
     pending.acknowledged=result?.saved===true;
     const entry=result?.entry;
     if(pending.acknowledged&&validSaveRow(entry,date)){
-      syncJournal([entry,...records.filter(r=>r.entry_date!==date)].sort((a,b)=>b.entry_date.localeCompare(a.entry_date)));
+      acknowledgeJournalEntry(entry,date);
       report();return;
     }
     pendingSave=pending;
@@ -140,7 +142,7 @@ function today(){
   +'<div class="day-actions"><button id="edit" type="button">Edit entry</button><button id="'+(complete?'reopen-day':'finish-day')+'" type="button" class="primary" '+(!hasLoggedData(d)?'disabled':'')+'>'+(complete?'Reopen day':selected===journalToday()?'Finish today':'Finish this day')+'</button></div></div>';
 }
 function hasLoggedData(d){return [d.weight,d.calories,d.protein,d.sleep,d.water].some(v=>num(v)!=null)||['meals','strength','cardio'].some(k=>Array.isArray(d[k])&&d[k].length)||Boolean(d.strengthSession)||Boolean(d.notes)}
-function backupLabel(){return lastSyncAt?'Last synced '+lastSyncAt.toISOString().slice(0,10)+' '+lastSyncAt.toISOString().slice(11,16)+' UTC. This snapshot may not include newer saves.':'Sync your journal before exporting a snapshot.'}
+function backupLabel(){return lastSyncAt?'Full journal checked '+lastSyncAt.toISOString().slice(0,10)+' '+lastSyncAt.toISOString().slice(11,16)+' UTC.'+(lastSaveAckAt?' Includes this device’s later confirmed saves.':'')+' This snapshot may not include newer saves on other devices.':'Sync your journal before exporting a snapshot.'}
 function journal(){return '<h2>Journal</h2><p class="muted compact">Your saved days, newest first.</p>'+rows(records,r=>{let m=metrics(r.data);return '<button class="full openDay" data-date="'+esc(r.entry_date)+'"><div class="row"><b>'+esc(r.entry_date)+'</b><span>'+unit(r.data.weight,'lb')+'</span></div><small>'+unit(m.intake,'kcal')+' eaten · '+unit(m.sets,'sets')+' · '+(r.data.status==='Saved'?'Complete':'In progress')+'</small></button>'})+'<button id="newDay" class="primary full">Log today</button><p><button id="export" class="full">Export private JSON snapshot</button><small class="muted" id="snapshot-time">'+esc(backupLabel())+'</small></p>'}
 function chart(label,values,footer=""){return weightBars(values,label,footer)}
 function weightBars(values,label="Weight (lb)",footer=""){
@@ -225,16 +227,16 @@ function weeklyGoal(kind,w){
   return wrap('<div class="weekly-title">'+goal+' / week</div><div class="weekly-now">'+v.days+' / '+v.goal+' days logged'+(v.fromPlan?'':' · frequency minimum')+'</div>'+weeklyMeter(v.days,v.goal,v.days+' of '+v.goal+' strength days; muscle coverage not verified')+'<p class="weekly-status">'+v.sets+' sets · '+unit(v.volume,'lb')+' recorded volume</p><small>'+(v.days>=v.goal?'Frequency target reached. ':'')+'Major-muscle coverage is not verified. '+(v.volumeDays<v.days?'Some load totals are incomplete. ':'')+'Use your training plan and recovery to guide the next session.</small>'+research('The 2026 ACSM review supports regular progressive resistance training; two or more days is a useful minimum, with all major muscle groups included across training. Total pounds lifted is descriptive, because machines, exercises and range of motion differ. Research does not establish one universal weekly tonnage target. Higher set volumes can support hypertrophy, but sets must be considered per muscle and alongside effort and recovery.',[['ACSM position stand, 2026','https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/']]));
 }
 
-let pendingSave=null,lastSyncAt=null,syncError='',refreshBusy=false,saveBusy=false,dataGeneration=0,progressDay='',renderedDay=journalToday();
+let pendingSave=null,lastSyncAt=null,lastSaveAckAt=null,syncError='',refreshBusy=false,saveBusy=false,dataGeneration=0,progressDay='',renderedDay=journalToday();
 const timeLabel=value=>new Intl.DateTimeFormat('en-US',{hour:'numeric',minute:'2-digit',timeZone:'America/New_York'}).format(new Date(value));
 function syncText(){
   if(syncError)return syncError;
   if(pendingSave&&!saveBusy)return 'Save awaiting verification · '+pendingSave.date;
-  if(navigator.onLine===false)return 'Offline · '+(lastSyncAt?'showing data synced '+timeLabel(lastSyncAt)+' ET':'connect to load your journal');
+  if(navigator.onLine===false)return 'Offline · '+(lastSyncAt?'last full journal check '+timeLabel(lastSyncAt)+' ET':'connect to load your journal');
   if(saveBusy)return 'Saving…';
   const stamp=(tab==='Today'||tab==='Science'?records.find(r=>r.entry_date===selected)?.updated_at:records.map(r=>r.updated_at).filter(Boolean).sort().at(-1));
   const updated=stamp&&Number.isFinite(Date.parse(stamp))?'Saved '+(journalToday(new Date(stamp))===journalToday()?'':shortDay(journalToday(new Date(stamp)))+' ')+timeLabel(stamp)+' ET · ':'';
-  return updated+(lastSyncAt?'synced '+timeLabel(lastSyncAt)+' ET':'waiting for a refresh');
+  return updated+(lastSyncAt?'full journal checked '+timeLabel(lastSyncAt)+' ET':'waiting for a refresh');
 }
 function syncStrip(){return '<div class="sync-strip"><span id="journal-sync" role="status" aria-live="polite">'+esc(syncText())+'</span><button id="refresh-journal" type="button" aria-label="Refresh journal">Refresh</button></div>'}
 function updateSyncLabel(){const snapshot=document.querySelector('#snapshot-time');if(snapshot)snapshot.textContent=backupLabel();for(const selector of ['#journal-sync','#weekly-sync']){const el=document.querySelector(selector);if(el)el.textContent=syncText();}for(const selector of ['#refresh-journal','#refresh-progress']){const button=document.querySelector(selector);if(button){button.disabled=refreshBusy||saveBusy;button.textContent=refreshBusy?'Refreshing…':pendingSave?'Check save':'Refresh';button.setAttribute('aria-label',pendingSave?'Check save':'Refresh journal');}}}
@@ -263,7 +265,7 @@ async function refreshProgress(){
     const currentDay=journalToday(),rollover=renderedDay!==currentDay,changed=JSON.stringify(records)!==JSON.stringify(next)||rollover;
     const view=captureView();
     if(rollover&&selected===renderedDay)selected=currentDay;
-    records=next;lastSyncAt=new Date();syncError='';
+    syncJournal(next);
     if(changed){render();restoreView(view);}
   }catch(error){if(session?.code===code&&generation===dataGeneration)syncError='Could not refresh · showing the last loaded data'+(lastSyncAt?' from '+timeLabel(lastSyncAt)+' ET':'');}
   finally{refreshBusy=false;updateSyncLabel();}
@@ -312,8 +314,9 @@ function render(){
   const newDay=document.querySelector('#newDay');if(newDay)newDay.onclick=()=>{selected=journalToday();tab='Today';msg='';render();edit();};
   DailyEnergyUI.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:save});
   DailyMeals.bind(app,{getData:()=>day(),getRecords:()=>records,getDate:()=>selected,commit:commitMeal});
-  const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=()=>{if(!lastSyncAt)return;const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-snapshot-'+lastSyncAt.toISOString().replace(/[:.]/g,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+  const exportButton=document.querySelector('#export');if(exportButton)exportButton.onclick=exportJournalSnapshot;
 }
+function exportJournalSnapshot(){if(!lastSyncAt)return;const url=URL.createObjectURL(new Blob([JSON.stringify(records,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='daily-check-in-snapshot-full-check-'+lastSyncAt.toISOString().replace(/[:.]/g,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function edit(){
   const d=JSON.parse(JSON.stringify(day())),date=selected,fields=[['weight','Weight (lb)'],['sleep','Sleep (hours)'],['water','Water (oz)']];
   app.innerHTML='<h2>Edit '+esc(selected)+'</h2><form id="editor">'+fields.map(([key,label])=>'<label>'+label+'<input type="number" min="0" step="any" name="'+key+'" value="'+esc(d[key]??'')+'"></label>').join('')+DailyEnergyUI.settings(d,records,date)+'<label>Day status<select name="status"><option value="In progress">In progress</option><option value="Saved" '+(d.status==='Saved'?'selected':'')+'>Complete</option></select></label><label>Notes<textarea name="notes">'+esc(d.notes||'')+'</textarea></label><details><summary>Detailed records (optional JSON editor)</summary>'+['meals','strength','cardio','ratings','sources'].map(key=>'<label>'+key+'<textarea rows="5" name="'+key+'">'+esc(JSON.stringify(d[key]||[],null,2))+'</textarea></label>').join('')+'</details><p class="notice" id="error" role="alert"></p><button class="primary full">Save entry</button></form><p><button id="cancel" type="button">Cancel</button></p>';
@@ -335,7 +338,7 @@ function edit(){
 }
 const DEVICE_KEY="daily-check-in:private-device:v1";function readDevice(){try{return localStorage.getItem(DEVICE_KEY)||""}catch{return ""}}function forgetDevice(){try{localStorage.removeItem(DEVICE_KEY)}catch{}}
 async function connectDevice(manual=""){const params=new URLSearchParams(location.hash.slice(1)),paired=params.get("connect")||"";if(paired)history.replaceState(null,"",location.pathname+location.search);const code=manual||paired||readDevice();if(!/^[a-zA-Z0-9]{32}$/.test(code)){if(manual)msg="Check that you copied the complete access code.";render();return}app.innerHTML='<div class="card"><p>Opening your journal…</p></div>';try{session={code};await load();try{localStorage.setItem(DEVICE_KEY,code)}catch{msg="This browser cannot remember access. Keep your private setup link.";render()}}catch(err){session=null;records=[];if(err.status===401)forgetDevice();msg=err.status===401?"Access code is incorrect or expired.":"Could not connect. Check your internet connection and try again.";render()}}
-logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;pendingSave=null;records=[];lastSyncAt=null;syncError="";msg="Device disconnected.";render()};
+logout.onclick=()=>{if(!confirm("Disconnect this device? You will need your access code to reconnect."))return;dataGeneration++;forgetDevice();session=null;pendingSave=null;records=[];lastSyncAt=null;lastSaveAckAt=null;syncError="";msg="Device disconnected.";render()};
 setInterval(refreshProgress,60000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshProgress()});window.addEventListener("focus",refreshProgress);window.addEventListener("online",refreshProgress);window.addEventListener("offline",updateSyncLabel);connectDevice();if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});
 </script></body></html>
 

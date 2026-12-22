@@ -4,17 +4,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-const functions=html.slice(html.indexOf('function journalValue'),html.indexOf('async function commitMeal'));
+const functions=[
+  html.slice(html.indexOf('async function load()'),html.indexOf('function journalValue')),
+  html.slice(html.indexOf('function journalValue'),html.indexOf('async function commitMeal')),
+  html.slice(html.indexOf('function backupLabel()'),html.indexOf('function journal()')),
+  html.slice(html.indexOf('function exportJournalSnapshot()'),html.indexOf('function edit()')),
+].join('\n');
 assert.match(functions,/async function save\(/);
 const date='2026-05-14';
 const original={entry_date:date,updated_at:'2026-05-14T15:00:00Z',data:{notes:'Original fixture'}};
 const draft={notes:'My synthetic draft',collection:[{b:2,a:1}]};
 const copied=x=>JSON.parse(JSON.stringify(x));
-function fixture(mode,{start=original}={}){
+function fixture(mode,{start=original,older=null}={}){
   let server=start?copied(start):null, writes=0, lists=0, renders=0, offline=false, nextFault=mode;
   const owner={code:'synthetic'};
-  const context=vm.createContext({session:owner,selected:date,records:server?[copied(server)]:[],pendingSave:null,
-    saveBusy:false,dataGeneration:0,lastSyncAt:null,syncError:'',msg:'',
+  let olderServer=older?copied(older):null,clock=Date.parse('2026-05-14T15:00:00Z'),download,filename;
+  const rows=()=>[server,olderServer].filter(Boolean).map(copied);
+  class Clock extends Date{constructor(...args){super(...(args.length?args:[clock]));}static now(){return clock;}}
+  const context=vm.createContext({session:owner,selected:date,records:rows(),pendingSave:null,
+    saveBusy:false,dataGeneration:0,lastSyncAt:null,lastSaveAckAt:null,syncError:'',msg:'',
+    Date:Clock,Blob,URL:{createObjectURL(blob){download=blob;return 'blob:fixture';},revokeObjectURL(){}},
+    document:{createElement(){return {click(){filename=this.download;}};}},setTimeout(){},
     DailyEnergy:{prepare:copied},captureView(){},restoreView(){},render(){renders++},updateSyncLabel(){},
     async req(action,body){
       if(action==='list'){
@@ -22,7 +32,7 @@ function fixture(mode,{start=original}={}){
         if(offline)throw new Error('offline');
         const data=server?.data;
         // The database can reorder JSON object keys.
-        return server?[copied({...server,data:data?.collection?{...data,collection:[{a:1,b:2}]}:data})]:[];
+        return [server?{...server,data:data?.collection?{...data,collection:[{a:1,b:2}]}:data}:null,olderServer].filter(Boolean).map(copied);
       }
       assert.equal(action,'save');assert.equal(body.date,date);writes++;
       const fault=nextFault;nextFault=null;
@@ -42,7 +52,9 @@ function fixture(mode,{start=original}={}){
   });
   vm.runInContext(functions,context);
   return {context,save:(value=draft,expected=original.data,intent)=>context.save(value,'Saved',{expectedDate:date,expectedData:expected,intent}),
-    stats:()=>[writes,lists,renders],online:()=>offline=false,server:()=>server};
+    stats:()=>[writes,lists,renders],online:()=>offline=false,server:()=>server,
+    time:value=>clock=Date.parse(value),editOlder:value=>olderServer=copied(value),
+    export:async()=>{context.exportJournalSnapshot();return {filename,rows:JSON.parse(await download.text())}}};
 }
 {
   const f=fixture('normal');await f.save();assert.deepEqual(f.stats(),[1,0,1]);
@@ -94,4 +106,37 @@ for (const key of ['finish-day','meal-portion']) {
   await assert.rejects(f.save({...draft,notes:'New draft'},original.data,{owner,key:'different'}),/draft has changed/);
   assert.deepEqual(f.stats(),[1,2,0]);
 }
-console.log('12 synthetic save-recovery paths passed; no network used.');
+{
+ const old={entry_date:'2026-05-13',updated_at:'2026-05-14T14:00:00Z',data:{notes:'Old copy'}};
+ const corrected={...old,updated_at:'2026-05-14T15:30:00Z',data:{notes:'Other device correction'}};
+ const f=fixture('normal',{older:old});
+ await f.context.load();
+ assert.equal(f.context.lastSyncAt.toISOString(),'2026-05-14T15:00:00.000Z');
+ f.editOlder(corrected);f.time('2026-05-14T16:00:00Z');
+ f.context.syncError='Full refresh unavailable';
+ await f.save();
+ assert.equal(f.context.lastSyncAt.toISOString(),'2026-05-14T15:00:00.000Z');
+ assert.equal(f.context.lastSaveAckAt.toISOString(),'2026-05-14T16:00:00.000Z');
+ assert.equal(f.context.syncError,'Full refresh unavailable');
+ assert.match(f.context.backupLabel(),/Full journal checked 2026-05-14 15:00 UTC/);
+ assert.match(f.context.backupLabel(),/later confirmed saves/);
+ const before=f.stats(),snapshot=await f.export();
+ assert.deepEqual(f.stats(),before);
+ assert.match(snapshot.filename,/full-check-2026-05-14T15-00/);
+ assert.ok(Array.isArray(snapshot.rows));
+ assert.equal(snapshot.rows.find(r=>r.entry_date===date).data.notes,draft.notes);
+ assert.equal(snapshot.rows.find(r=>r.entry_date===old.entry_date).data.notes,'Old copy');
+ f.time('2026-05-14T16:05:00Z');await f.context.load();
+ assert.equal(f.context.lastSyncAt.toISOString(),'2026-05-14T16:05:00.000Z');
+ assert.equal(f.context.lastSaveAckAt,null);assert.equal(f.context.syncError,'');
+ const fresh=await f.export();assert.match(fresh.filename,/full-check-2026-05-14T16-05/);
+ assert.equal(fresh.rows.find(r=>r.entry_date===old.entry_date).data.notes,'Other device correction');
+}
+{
+ const f=fixture('lost-ack');await f.context.load();
+ f.time('2026-05-14T16:00:00Z');await f.save();
+ assert.equal(f.context.lastSyncAt.toISOString(),'2026-05-14T16:00:00.000Z');
+ assert.equal(f.context.lastSaveAckAt,null);
+ assert.deepEqual(f.stats(),[1,2,2]);
+}
+console.log('14 synthetic save-recovery and snapshot coverage paths passed; no network used.');

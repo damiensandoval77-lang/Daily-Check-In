@@ -427,13 +427,13 @@ def run_save_recovery(browser, base, width):
                 assert api.save_attempts == 1 and not api.saves
                 page.locator("#cancel").click()
             page.locator('[data-tab="Journal"]').click()
-            expect(page.locator("#snapshot-time")).to_contain_text("Last synced")
+            expect(page.locator("#snapshot-time")).to_contain_text("Full journal checked")
             expect(page.locator("#snapshot-time")).to_contain_text("may not include newer saves")
             attempts = api.save_attempts
             with page.expect_download() as event:
                 page.locator("#export").click()
             download = event.value
-            assert download.suggested_filename.startswith("daily-check-in-snapshot-")
+            assert download.suggested_filename.startswith("daily-check-in-snapshot-full-check-")
             exported = json.loads(download.path().read_text())
             assert next(row["data"]["notes"] for row in exported if row["entry_date"] == TODAY) == api.row()["data"]["notes"]
             assert api.save_attempts == attempts
