@@ -142,7 +142,7 @@
         dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
         dialog.addEventListener('close', () => dialog.remove());
         document.body.append(dialog); dialog.showModal();
-        const commit = async (next, message, nutritionChanged) => {
+        const commit = async (next, message, nutritionChanged, intent) => {
           if (busy) return;
           try {
             checkCurrent(); busy = true;
@@ -150,7 +150,7 @@
             dialog.querySelector('#meal-status').textContent = 'Saving…';
             dialog.querySelector('#meal-error').textContent = '';
             dialog.querySelectorAll('button,input,select').forEach(control => { control.disabled = true; });
-            await api.commit(next, message, { nutritionChanged, expectedDate: date, expectedMeals: openedMeals });
+            await api.commit(next, message, { nutritionChanged, expectedDate: date, expectedMeals: openedMeals, intent });
             busy = false; close();
           } catch (error) {
             busy = false;
@@ -165,7 +165,12 @@
         const form = (selector, fn) => {
           dialog.querySelector(selector).onsubmit = event => {
             event.preventDefault(); if (busy) return;
-            try { checkCurrent(); fn(new FormData(event.target), commit); }
+            try {
+              checkCurrent();
+              const controls = new FormData(event.target);
+              const intent = { owner: event.target, key: JSON.stringify([selector, [...controls]]) };
+              fn(controls, (next, message, nutritionChanged) => commit(next, message, nutritionChanged, intent));
+            }
             catch (error) { dialog.querySelector('#meal-error').textContent = error.message; }
           };
         };

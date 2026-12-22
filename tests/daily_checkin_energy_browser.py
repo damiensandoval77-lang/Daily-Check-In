@@ -79,6 +79,8 @@ class JournalAPI:
         self.sequence = 0
         self.fail_lists = False
         self.fail_next_save = False
+        self.save_attempts = 0
+        self.save_fault = None
         self.errors = []
 
     def row(self, date=TODAY):
@@ -113,6 +115,11 @@ class JournalAPI:
                     if self.fail_lists:
                         result = {"message": "Synthetic network interruption"}
                 elif body["action"] == "save":
+                    self.save_attempts += 1
+                    fault, self.save_fault = self.save_fault, None
+                    if fault == "abort-before-commit":
+                        route.abort()
+                        return
                     date = body["date"]
                     current = next((r for r in self.records if r["entry_date"] == date), None)
                     expected = body.get("expected_updated_at")
@@ -129,6 +136,13 @@ class JournalAPI:
                             self.records.insert(0, entry)
                         self.saves.append(copy.deepcopy(body))
                         result, status = {"saved": True, "entry": copy.deepcopy(entry)}, 200
+                        if fault in {"abort-after-commit", "abort-after-commit-offline"}:
+                            self.fail_lists = fault == "abort-after-commit-offline"
+                            route.abort()
+                            return
+                        if fault == "ack-without-row":
+                            self.fail_lists = True
+                            result = {"saved": True}
                 else:
                     raise AssertionError("Unexpected synthetic API action")
                 route.fulfill(status=status, content_type="application/json",
@@ -367,6 +381,108 @@ def run_acceptance(browser, base, engine, width):
         context.close()
 
 
+def run_save_recovery(browser, base, width):
+    modes = ("normal", "abort-after-commit", "ack-without-row",
+             "abort-before-commit", "conflict")
+    for mode in modes:
+        context, page, api, errors = new_page(browser, base, width)
+        try:
+            if mode == "conflict":
+                api.change(notes="Another device saved this")
+            elif mode != "normal":
+                api.save_fault = mode
+            page.locator("#edit").click()
+            form = page.locator("#editor")
+            notes = form.locator('[name="notes"]')
+            notes.fill("My synthetic draft")
+            save = form.get_by_role("button", name="Save entry", exact=True)
+            save.click()
+            if mode in {"normal", "abort-after-commit"}:
+                expect(form).to_have_count(0)
+                assert api.save_attempts == 1 and len(api.saves) == 1, mode
+            elif mode == "ack-without-row":
+                expect(page.locator("#error")).to_contain_text("Saved, but this device")
+                expect(notes).to_have_value("My synthetic draft")
+                # A failed manual verification must be read-only.
+                save.click()
+                expect(page.locator("#error")).to_contain_text("hasn't verified")
+                assert api.save_attempts == 1
+                api.fail_lists = False
+                save.click()
+                expect(form).to_have_count(0)
+                assert api.save_attempts == 1 and len(api.saves) == 1
+            elif mode == "abort-before-commit":
+                expect(page.locator("#error")).to_contain_text("couldn't find your save")
+                expect(notes).to_have_value("My synthetic draft")
+                assert api.save_attempts == 1 and not api.saves
+                save.click()
+                expect(form).to_have_count(0)
+                assert api.save_attempts == 2 and len(api.saves) == 1
+            else:
+                expect(page.locator("#error")).to_contain_text("A different version was saved.")
+                expect(notes).to_have_value("My synthetic draft")
+                assert api.row()["data"]["notes"] == "Another device saved this"
+                save.click()
+                expect(page.locator("#error")).to_contain_text("This entry changed.")
+                assert api.save_attempts == 1 and not api.saves
+                page.locator("#cancel").click()
+            page.locator('[data-tab="Journal"]').click()
+            expect(page.locator("#snapshot-time")).to_contain_text("Full journal checked")
+            expect(page.locator("#snapshot-time")).to_contain_text("may not include newer saves")
+            attempts = api.save_attempts
+            with page.expect_download() as event:
+                page.locator("#export").click()
+            download = event.value
+            assert download.suggested_filename.startswith("daily-check-in-snapshot-full-check-")
+            exported = json.loads(download.path().read_text())
+            assert next(row["data"]["notes"] for row in exported if row["entry_date"] == TODAY) == api.row()["data"]["notes"]
+            assert api.save_attempts == attempts
+            assert not api.errors and not errors, (api.errors, errors)
+        finally:
+            context.close()
+    return len(modes)
+
+
+def run_generated_field_recovery(browser, base, width):
+    for action, field in [("finish", "finishedAt"), ("portion", "nutritionEditedAt")]:
+        context, page, api, errors = new_page(browser, base, width)
+        try:
+            api.save_fault = "abort-after-commit-offline"
+            if action == "finish":
+                page.locator("#finish-day").click()
+                dialog = page.locator("#finish-panel")
+                submit = dialog.locator("#confirm-finish")
+                error = dialog.locator("#finish-error")
+            else:
+                page.locator('details[data-view-detail="food"] > summary').click()
+                page.locator('details[data-meal-disclosure="0"] > summary').click()
+                page.locator('[data-meal-action="portion"]').first.click()
+                dialog = page.locator("#meal-panel")
+                dialog.locator('[name="factor"]').fill("0.5")
+                submit = dialog.get_by_role("button", name="Save portion")
+                error = dialog.locator("#meal-error")
+            submit.click()
+            expect(error).to_contain_text("Couldn't verify the save")
+            assert api.save_attempts == 1 and len(api.saves) == 1
+            original = copy.deepcopy(api.row())
+            assert original["data"].get(field)
+            page.clock.fast_forward(12000)
+            api.fail_lists = False
+            submit.click()
+            expect(dialog).to_have_count(0)
+            assert api.save_attempts == 1 and len(api.saves) == 1
+            assert api.row() == original
+            if action == "finish":
+                assert api.row()["data"]["status"] == "Saved"
+                expect(page.locator("#app")).to_contain_text("Day complete. Weekly trackers updated.")
+            else:
+                assert api.row()["data"]["meals"][0]["calories"] == 100
+                expect(page.locator("#app")).to_contain_text("Portion updated.")
+            assert not errors and not api.errors, (errors, api.errors)
+        finally:
+            context.close()
+
+
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -398,6 +514,9 @@ def main():
                     for width in [320, 390]:
                         result = run_acceptance(browser, base, name, width)
                         results.append(result)
+                        run_generated_field_recovery(browser, base, width)
+                        print(f"PASS {name} {width}px: Finish Day and meal correction recover without rewriting", flush=True)
+                        print(f"PASS {name} {width}px: {run_save_recovery(browser, base, width)} save-recovery cases", flush=True)
                         print(f"PASS {name} {width}px: {len(result['passed'])} acceptance groups", flush=True)
                 finally:
                     browser.close()
